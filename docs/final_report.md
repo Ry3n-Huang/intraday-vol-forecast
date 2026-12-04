@@ -140,8 +140,8 @@ minutes) and **USX** (45%), which also have by far the widest spreads (26 and
 Realized volatility over the next 5 minutes is exactly zero for 20.9% (TGP)
 and 10.7% (USX) of valid rows. Over 15 minutes the shares fall to 1.9% and
 0.4%, and over 30 minutes to about 0. A zero RV sends the target to
-$\log \epsilon$, so the choice of $\epsilon$ matters mainly for these two assets
-at $H = 5$. We propose reporting results with and without them. ASML, ABR and UBS
+$\log \epsilon_H$. Comparing results with and without these two assets
+shows how strongly they influence the pooled metrics. ASML, ABR and UBS
 have moderate trade gaps (6–13%), with quotes missing in at most 3% of minutes.
 
 ![Figure 2.1](../outputs/figures/fig_missing_by_minute.png)
@@ -257,11 +257,19 @@ starting price. We calculate decimal log returns $r_t=\log P_t-\log P_{t-1}$
 within a trading day and predict
 
 $$RV_{t,H}=\sqrt{\sum_{j=1}^{H}r_{t+j}^{2}},\qquad
-y_{t,H}=\log(RV_{t,H}+10^{-8}),\qquad H\in\{5,15,30\}.$$
+y_{t,H}=\log(RV_{t,H}+\epsilon_H),\qquad H\in\{5,15,30\}.$$
 
-The fixed offset keeps genuine zero-volatility windows in the sample. For
-scale, the median 5-minute RV in January–February is 0.00172. A zero maps
-to approximately −18.42 on the log scale. Each horizon has its own validity
+We fit one additive offset per horizon to the first percentile of strictly
+positive forward RV, pooling eligible origins across the 16 stocks with data
+in January–February 2021. Each target window ends within its trading session.
+We freeze these offsets for all subsequent calendar folds. At 5, 15 and 30
+minutes the offsets in decimal RV units are 0.000349785, 0.000953055 and
+0.001552804, respectively. The 5-minute zero maps to −7.96 under this rule.
+Positive values also shift; for example, the January–February median
+30-minute target moves by 0.288 log units relative to the former offset.
+For leave-one-asset-out runs, fit the offsets using only the remaining
+stocks' January–February data and transform both sides with that mapping.
+Each horizon has its own validity
 mask, so an origin can supply a 5-minute target even when 30 minutes would
 cross the close. Across all 17 stocks, the grid provides 859,430, 837,100
 and 803,605 valid origins at 5, 15 and 30 minutes, respectively. Adjacent
@@ -350,8 +358,8 @@ and asset-normalized features.
 ## 6. Evaluation Methodology
 
 *Draft definitions — A. Let $\sigma^2_t = RV^2_{t,H}$ be realized variance and
-$h_t$ the forecast variance, with $h_t = \exp(2\hat y_t)$ recovered from the
-predicted log volatility.*
+$h_t$ the forecast variance, recovered as
+$h_t=[\max(0,\exp(\hat y_t)-\epsilon_H)]^2$ from predicted log volatility.*
 
 ### 6.1 Regression metrics
 - **MAE** and **RMSE** of $\hat y_{t,H}$ versus $y_{t,H}$ (log volatility).
@@ -406,22 +414,33 @@ RV^{past}_{t,W}\sqrt{H/W}$. The scale factor projects the historical
 per-minute variance rate over $H$ minutes. When $W=H$ this recovers the
 project's historical-volatility baseline. Within each horizon we scored
 all three lookbacks on identical asset-minute origins. Errors are calculated
-after applying $\log(RV+10^{-8})$ to both the observation and forecast.
+after applying $\log(RV+\epsilon_H)$ to both the observation and forecast,
+using the offset for the forecast horizon even when $W$ differs from $H$.
 
 | Forecast horizon | Matched origins, March–June | RMSE, past 5 min | RMSE, past 15 min | RMSE, past 30 min |
 |---|---:|---:|---:|---:|
-| 5 min | 505,636 | 2.323 | 1.911 | 1.904 |
-| 15 min | 491,386 | 2.015 | 0.814 | 0.645 |
-| 30 min | 470,011 | 2.079 | 0.666 | 0.371 |
+| 5 min | 505,636 | 0.577 | 0.493 | 0.491 |
+| 15 min | 491,386 | 0.429 | 0.301 | 0.281 |
+| 30 min | 470,011 | 0.399 | 0.264 | 0.240 |
 
 The 30-minute lookback gave the lowest MAE and RMSE for this forecast in
 each of the four validation months at all three horizons. For the 5-minute
-horizon, pooled RMSE moved only from 1.911 to 1.904 when extending the
+horizon, pooled RMSE moved from 0.493 to 0.491 when extending the
 lookback from 15 to 30 minutes. Short periods with no price movement can
 produce large log errors when volatility resumes, so the chosen offset and
 the mix of liquid and thinly traded stocks matter to this comparison.
 The experiment uses a fixed persistence rule. The effect of window choice
 on fitted models remains a separate question. [Monthly MAE and RMSE](../outputs/tables/trade_window_sensitivity.csv)
+
+For the offset comparison we require only the matching lookback at each
+horizon, so more 5- and 15-minute origins qualify. In March–June, 2.23% of
+541,261 eligible 5-minute origins had zero forward RV. Under the former
+offset of 1e-8, those rows accounted for 46.2% of squared log error. Rows
+with zero RV on either side accounted for 93.1%. With the calibrated offset
+the latter share was 37.2%, and baseline log RMSE moved from 2.305 to 0.582.
+The raw baseline forecast is the same in both calculations, with 5-minute
+raw-RV RMSE of 0.001496 under either transform. The change in log RMSE
+measures a change in the error scale. [All three horizons](../outputs/tables/trade_baseline_epsilon_comparison.csv)
 
 ---
 
