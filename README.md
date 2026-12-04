@@ -22,6 +22,7 @@ one pooled model, and a pooled model with asset-normalized features.
 pip install pandas pyarrow numpy scikit-learn xgboost
 # unzip the course data (17 CSVs) into data/raw/
 python src/data_cleaning.py        # writes data/clean/*.parquet (~1 min)
+python src/eda.py                  # EDA figures -> outputs/figures/, tables -> outputs/tables/
 ```
 
 The `data/raw`, `data/clean` and `data/features` folders are git-ignored, so
@@ -35,7 +36,7 @@ data/
   clean/        cleaned 390-minute regular-hours grid, one parquet per asset   ← A
   features/     targets + features                                            ← B, C
 src/
-  data_cleaning.py                                                            ← A
+  data_cleaning.py, eda.py                                                    ← A
   (config.py, features, splits, models, evaluation …)
 outputs/
   predictions/  model predictions (format: docs/data_handoff.md §5)           ← D, E
@@ -49,7 +50,7 @@ notebooks/      exploration
 
 | Role | Scope | Status |
 |---|---|---|
-| A | Data cleaning + evaluation | ✅ cleaning done (all 17 assets) · ⏳ evaluation code |
+| A | Data cleaning + evaluation | ✅ cleaning (all 17 assets) · ✅ EDA · ⏳ evaluation code |
 | B | Target + trade features | ⏳ |
 | C | Quote, calendar, cross-asset features + splits | ⏳ |
 | D | Baseline, Ridge, Lasso + report lead | ⏳ |

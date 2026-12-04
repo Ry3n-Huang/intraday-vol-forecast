@@ -79,6 +79,10 @@ day (09:30–15:59 US/Eastern). Each bar is labelled by its **start** minute.
 | 2 | **Illiquid assets:** TGP has no trade in 61% of minutes, USX 45%. Spreads 26 / 38 bps vs 2–10 bps for the rest. | **B**, D, E | Many zero returns → targets pile up at $\log\epsilon$. Proposal: keep them, flag as illiquid, and report results with and without TGP/USX. |
 | 3 | ASML 13%, ABR 6%, UBS 6% minutes without trades (quotes nearly complete). | B | Fine with forward-fill; mention in report. |
 | 4 | 5 day-opens with no trade in the first minute (NET 4, NFLX 1) → `trade_close_ffill` NaN for those minutes. | B | Drop rows with NaN price before returns. |
+| 5 | **BA, GS, UAL are missing 2021-06-03 and 06-04** (a download gap; other assets have those days). | C | Nothing to fix; just be aware that the June fold has 20 days for these three. |
+| 6 | **ASML and UBS lose liquidity after 11:30 ET** (their European home markets close). Trade gaps rise from ~2% to ~20% after 11:30. | B, C | A possible feature: an "after European close" dummy for European ADRs. See report Fig 2.1. |
+
+Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.2).
 
 ---
 
@@ -114,5 +118,6 @@ Open for discussion — reply in the group chat if you want changes.
 |---|---|
 | Parse / merge / RTH filter / grid — all 17 assets | ✅ done |
 | Data-quality diagnostics tables | ✅ done |
+| EDA: coverage table + 3 figures (`src/eda.py`, report §2.4–2.5) | ✅ done |
 | Evaluation code (metrics, breakdowns) | ⏳ next — on fake predictions |
 | Final tables & plots | ⏳ after July test run |
