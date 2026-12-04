@@ -80,11 +80,11 @@ day (09:30–15:59 US/Eastern). Each bar is labelled by its **start** minute.
 | 3 | ASML 13%, ABR 6%, UBS 6% minutes without trades (quotes nearly complete). | B | Fine with forward-fill; mention in report. |
 | 4 | `trade_close_ffill` is NaN in 5 opening minutes. On 4 NET days the first trade came at 09:31. On NFLX 2021-02-01 the raw 09:30 trade bar had a corrupted `#NAME?` timestamp and was dropped. | B | Drop rows with NaN price before computing returns. |
 | 5 | **BA, GS, UAL are missing 2021-06-03 and 06-04** (a download gap; other assets have those days). | C | Nothing to fix; just be aware that the June fold has 20 days for these three. |
-| 6 | **ASML loses liquidity after the European close**: trade gaps rise from ~4% to ~20% at 11:30 ET (12:30 ET on Mar 15–26, when only the U.S. was on DST). UBS shows a weaker version of the same effect. | B, C | A possible feature: an "after the home market closes" dummy for ASML/UBS. Remember the DST shift. See report Fig 2.1 and Table 2.2. |
+| 6 | **ASML loses liquidity after the European close**: trade gaps rise from ~4% to ~20% at 11:30 ET (12:30 ET on Mar 15–26, when only the U.S. was on DST). UBS shows a weaker version of the same effect. | B, C | A possible feature: an "after the home market closes" dummy for ASML/UBS. Remember the DST shift. See report Fig 2.1; numbers in `outputs/tables/eu_close_dst_check.csv`. |
 | 7 | **Closing auction likely excluded for NYSE names.** We keep 09:30–15:59 bars. For the 9 NYSE-listed stocks a 16:00 trade bar exists almost every day, usually with more volume than 15:59 (likely the closing auction). Nasdaq names have one on only 15–33 days. | all | Current choice follows the PDF (regular hours end at 16:00). Say so if you think the 16:00 bar should be kept. |
 | 8 | **Zero targets for illiquid names at H = 5:** RV over the next 5 min is exactly 0 for 20.9% of TGP and 10.7% of USX rows (≤ 1.9% at H = 15, ~0 at H = 30). | B | Choose $\epsilon$ with this in mind; see issue #2. |
 
-Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.3).
+Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.2).
 
 ---
 

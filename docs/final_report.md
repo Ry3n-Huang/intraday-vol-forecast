@@ -75,12 +75,9 @@ Following the project specification, preprocessing proceeds in six steps
    shift by an hour. No conversion is applied.
 3. **Regular trading hours.** We keep bars labelled 09:30–15:59 (390 per full
    day), which removes 4,882 trade bars stamped 16:00 or later and about
-   1.1 million extended-hours quote bars. Note that for the nine NYSE-listed
-   stocks (ABR, BA, GS, NET, NIO, NKE, TGP, UBS, USX) a 16:00 trade bar exists
-   on nearly every day, usually with more volume than the 15:59 bar. This is
-   consistent with the closing auction being stamped 16:00, so our sample
-   excludes it for these names. For the eight Nasdaq-listed stocks a 16:00 bar
-   appears on only 15–33 days.
+   1.1 million extended-hours quote bars. For the nine NYSE-listed stocks,
+   this also drops a 16:00 trade bar that appears on nearly every day and is
+   likely the closing auction.
 4. **Merge on a minute grid.** For each asset we build a complete 390-minute grid
    for every trading day and left-join the three blocks on timestamp. The first
    and last day are clipped to the observed range, so no minutes are created
@@ -153,41 +150,14 @@ have moderate trade gaps (6–13%), with quotes missing in at most 3% of minutes
 The five assets with the most gaps are shown. The other 12 stay below 3% at
 every time of day, so they are not drawn.
 TGP and USX, the two illiquid names, have the largest gaps, which peak at
-midday. ABR and UBS show a milder midday lull. **ASML** jumps sharply at
-**11:30 ET**, from about 4% to 20% of minutes without a trade. That is when its
-home exchange, Euronext Amsterdam, closes (17:30 Central European time). A
-plausible mechanism, not tested here, is that market makers in the U.S.
-listing can no longer hedge on the home market after it closes, so trading
-thins.
-
-The calendar gives a natural experiment to test the timing. From 15 to 26
-March 2021 the U.S. was already on daylight-saving time but Europe was not, so
-the European close fell at 12:30 ET instead of 11:30 ET (Table 2.2).
-
-**Table 2.2 — Minutes with no trade (%) by time of day: normal days vs. the
-two weeks when the European close was at 12:30 ET.**
-
-| Asset | European close | 11:00–11:30 | 11:30–12:30 | 12:30–13:00 |
-|:--|:--|--:|--:|--:|
-| ASML | 11:30 ET (normal)     | 4.2 | **20.1** | 24.6 |
-| ASML | 12:30 ET (Mar 15–26)  | 3.3 | **4.8**  | **15.7** |
-| UBS  | 11:30 ET (normal)     | 3.9 | 9.9  | 10.7 |
-| UBS  | 12:30 ET (Mar 15–26)  | 1.3 | 3.2  | 7.7  |
-| ABR (U.S. control) | 11:30 ET (normal)    | 4.9 | 7.6  | 9.7  |
-| ABR (U.S. control) | 12:30 ET (Mar 15–26) | 9.0 | 14.0 | 13.3 |
-
-Source: `outputs/tables/eu_close_dst_check.csv`.
-
-When the European close moves to 12:30 ET, ASML's jump moves with it. UBS
-(SIX Swiss Exchange) shows the same shift but more weakly, mixed with an
-ordinary midday lull. The U.S.-only control ABR shows no such shift. Because
-the timing follows the European close, the effect is structural, not a data
-error. A dummy for "after the home
-market closes" may help forecast volatility for these European listings.
+midday. ABR and UBS show a milder midday lull. **ASML's** gaps jump from about
+4% to 20% at 11:30 ET, when its home exchange (Euronext Amsterdam) closes. The
+jump moves to 12:30 ET during the two weeks in March when only the U.S. was on
+daylight-saving time, so it is a market effect, not a data error.
 
 ### 2.4 Sample coverage and implications for the study design
 
-**Table 2.3 — Trading days per asset and month (2021).**
+**Table 2.2 — Trading days per asset and month (2021).**
 
 | Asset | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Total |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
