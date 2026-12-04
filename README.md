@@ -54,7 +54,7 @@ notebooks/      exploration
 | Role | Scope | Status |
 |---|---|---|
 | A | Data cleaning + evaluation | ✅ cleaning (all 17 assets) · ✅ EDA · ⏳ evaluation code |
-| B | Target + trade features | Targets, feature panel, validation window study and report sections complete |
+| B | Target + trade features | ✅ targets (5/15/30 min) · ✅ trade features · ✅ window sensitivity · ✅ report sections |
 | C | Quote, calendar, cross-asset features + splits | ⏳ |
 | D | Baseline, Ridge, Lasso + report lead | ⏳ |
 | E | XGBoost + extra experiments | ⏳ |
