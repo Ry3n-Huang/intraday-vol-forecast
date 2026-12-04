@@ -215,11 +215,12 @@ forecastable.
 **Figure 2.2 — Intraday pattern.** For each asset, the minute-of-day mean of each
 measure is divided by that asset's own daily mean, so a value of 1 means
 "typical for this asset". The line shows the median across the 17 assets and
-the band the interquartile range. All three measures follow the familiar
-intraday shape:
+the band the interquartile range. All three measures peak at the open, but
+only volume is U-shaped:
 
-- Absolute returns start about **3.6×** the daily average at the open and decay
-  to about 0.75× by midday.
+- Absolute returns start about **3.6×** the daily average at the open, decay
+  to about 0.8× by midday, and rise only slightly into the close: back to
+  about 1× in the last few minutes and 1.3× in the final minute.
 - Volume is U-shaped, reaching about **11×** in the opening and closing auction
   minutes.
 - Spreads start about 2.7× wider at the open and narrow through the day, with a
@@ -228,8 +229,9 @@ intraday shape:
 The narrow band shows that the pattern is common to all assets once each is
 normalized to its own level. This supports time-of-day features, normalizing
 volume by time of day (§3.3), and the pooled model with asset-normalized
-features (§5.4). It also means the open and close are where errors will be
-largest, so we report accuracy by time of day.
+features (§5.4). Because volatility is highest and changes fastest just after
+the open, forecast errors may be largest there, so we report accuracy by time
+of day.
 
 ![Figure 2.3](../outputs/figures/fig_vol_persistence.png)
 

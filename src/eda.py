@@ -179,8 +179,8 @@ def fig_intraday_pattern(df: pd.DataFrame, path: Path) -> None:
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles[::-1], labels[::-1], loc="lower center", ncol=2,
                bbox_to_anchor=(0.5, -0.04))
-    fig.suptitle("Intraday pattern: activity and volatility are highest at the open "
-                 "and close", x=0.01, ha="left", fontsize=10, fontweight="bold")
+    fig.suptitle("Intraday pattern: volatility and spreads peak at the open; "
+                 "volume is U-shaped", x=0.01, ha="left", fontsize=10, fontweight="bold")
     fig.tight_layout(rect=(0, 0.06, 1, 0.97))
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
