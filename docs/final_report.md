@@ -40,15 +40,16 @@ we test (PDF §8).
 
 ### 2.1 Raw data
 
-The data consist of one-minute bars for 17 U.S.-listed equities (ABR, AMZN, ASML,
+The data consist of one-minute bars for 17 U.S.-listed stocks (ABR, AMZN, ASML,
 BA, COIN, GS, NET, NFLX, NIO, NKE, NVDA, TGP, TSLA, UAL, UBS, USX, ZNGA) between
 January and August 2021. Each asset file contains three independent blocks —
 **trade**, **bid** and **ask** — each with open, close, high, low, dollar value,
 volume and number of ticks per minute.
 
 The blocks are stored side by side in the same CSV but are **not aligned by row**:
-they have different lengths because quote blocks include pre- and post-market
-activity (04:00–20:00 ET) while the trade block is concentrated in regular hours.
+they have different lengths. The quote blocks include pre- and post-market
+activity (bars from 03:59 to 19:59 ET). The trade block starts at 09:30 and
+runs only slightly past the 16:00 close.
 For TSLA, for example, the trade block has 51,625 rows while the bid and ask
 blocks have 121,213 and 120,955. Rows in the same CSV line therefore generally
 refer to different timestamps, and each block must be parsed separately.
@@ -61,19 +62,30 @@ Following the project specification, preprocessing proceeds in six steps
 1. **Parse each block independently.** Timestamps appear in two formats
    (`1/4/21 9:30` in four files, ISO `2021-01-04 09:30:00` in the rest), and seven
    timestamps had been corrupted to `#NAME?` by a spreadsheet program (first row
-   of the AMZN, NFLX and NKE files); these rows are dropped. Some out-of-hours
-   quote bars carry a `:01` seconds stamp; all timestamps are floored to the
-   minute. No duplicate timestamps remained after flooring.
-2. **Time zone.** Timestamps are already in U.S. Eastern local time: the trade
-   block opens at 09:30 on every day, including after the 14 March 2021
-   daylight-saving switch. No conversion is applied.
+   of the AMZN, NFLX and NKE files); these rows are dropped. Six of the seven
+   are pre-market quote bars, which fall outside our sample anyway. The
+   seventh is NFLX's first trade bar, whose 09:30 stamp on 1 February 2021 is
+   lost. Some quote bars carry a `:01` seconds stamp. These are every quote bar
+   on the first day of nine files (ABR, ASML, BA, GS, NIO, TGP, UAL, UBS,
+   ZNGA), plus a few out-of-hours bars. All timestamps are
+   floored to the minute, and no duplicate timestamps remained after flooring.
+2. **Time zone.** Timestamps are already in U.S. Eastern local time. The quote
+   blocks start at 03:59 and the trade blocks at 09:30 both before and after
+   the 14 March 2021 U.S. daylight-saving switch, whereas UTC timestamps would
+   shift by an hour. No conversion is applied.
 3. **Regular trading hours.** We keep bars labelled 09:30–15:59 (390 per full
-   day). This removes 4,882 post-close trade bars (closing-auction and late
-   prints) and roughly 1.1 million extended-hours quote bars.
+   day), which removes 4,882 trade bars stamped 16:00 or later and about
+   1.1 million extended-hours quote bars. Note that for the nine NYSE-listed
+   stocks (ABR, BA, GS, NET, NIO, NKE, TGP, UBS, USX) a 16:00 trade bar exists
+   on nearly every day, usually with more volume than the 15:59 bar. This is
+   consistent with the closing auction being stamped 16:00, so our sample
+   excludes it for these names. For the eight Nasdaq-listed stocks a 16:00 bar
+   appears on only 15–33 days.
 4. **Merge on a minute grid.** For each asset we build a complete 390-minute grid
    for every trading day and left-join the three blocks on timestamp. The first
    and last day are clipped to the observed range, so no minutes are created
-   before COIN's IPO (14 April 2021, 13:25) or after the end of the download.
+   before COIN's first trade (its direct listing on 14 April 2021, 13:25) or
+   after the end of the download.
 5. **Missing minutes.** Minutes without a bar keep `NaN` raw prices and zero
    value/volume/ticks; indicator columns `has_trade`, `has_bid`, `has_ask`
    record which minutes were actually observed. A forward-filled close is
@@ -123,12 +135,17 @@ exceeds the ask close in only 2 (both NIO); locked quotes are below 0.15% for
 every asset. There is no systematic crossing. OHLC bars are internally
 consistent (low ≤ open, close ≤ high; positive prices) in all three blocks.
 
-**Liquidity.** Most assets trade in essentially every regular-hours minute. Two
-exceptions stand out: **TGP** (no trade in 61% of minutes) and **USX** (45%), which
-also have the widest spreads. In these names many one-minute returns are
-exactly zero, which pushes the target toward $\log \epsilon$; we report results
-with and without them. ASML, ABR and UBS have moderate trade gaps (6–13%) with
-nearly complete quotes.
+**Liquidity.** Twelve of the 17 assets have a trade in more than 99% of
+regular-hours minutes. Two exceptions stand out: **TGP** (no trade in 61% of
+minutes) and **USX** (45%), which also have by far the widest spreads (26 and
+38 bps, against at most 10 bps for the rest). With forward-filled prices,
+68.5% of TGP's and 56.6% of USX's one-minute returns are exactly zero.
+Realized volatility over the next 5 minutes is exactly zero for 20.9% (TGP)
+and 10.7% (USX) of valid rows. Over 15 minutes the shares fall to 1.9% and
+0.4%, and over 30 minutes to about 0. A zero RV sends the target to
+$\log \epsilon$, so the choice of $\epsilon$ matters mainly for these two assets
+at $H = 5$. We propose reporting results with and without them. ASML, ABR and UBS
+have moderate trade gaps (6–13%), with quotes missing in at most 3% of minutes.
 
 ![Figure 2.1](../outputs/figures/fig_missing_by_minute.png)
 
@@ -138,14 +155,16 @@ every time of day, so they are not drawn.
 TGP and USX, the two illiquid names, have the largest gaps, which peak at
 midday. ABR and UBS show a milder midday lull. **ASML** jumps sharply at
 **11:30 ET**, from about 4% to 20% of minutes without a trade. That is when its
-home exchange, Euronext Amsterdam, closes (17:30 CET); after that, price
-discovery moves away from the U.S. listing.
+home exchange, Euronext Amsterdam, closes (17:30 Central European time). A
+plausible mechanism, not tested here, is that market makers in the U.S.
+listing can no longer hedge on the home market after it closes, so trading
+thins.
 
-The calendar gives a natural experiment to test this. From 15 to 26 March 2021
-the U.S. was already on daylight-saving time but Europe was not, so the
-European close fell at 12:30 ET instead of 11:30 ET (Table 2.3).
+The calendar gives a natural experiment to test the timing. From 15 to 26
+March 2021 the U.S. was already on daylight-saving time but Europe was not, so
+the European close fell at 12:30 ET instead of 11:30 ET (Table 2.2).
 
-**Table 2.3 — Minutes with no trade (%) by time of day: normal days vs. the
+**Table 2.2 — Minutes with no trade (%) by time of day: normal days vs. the
 two weeks when the European close was at 12:30 ET.**
 
 | Asset | European close | 11:00–11:30 | 11:30–12:30 | 12:30–13:00 |
@@ -161,13 +180,14 @@ Source: `outputs/tables/eu_close_dst_check.csv`.
 
 When the European close moves to 12:30 ET, ASML's jump moves with it. UBS
 (SIX Swiss Exchange) shows the same shift but more weakly, mixed with an
-ordinary midday lull. The U.S.-only control ABR shows no such shift. The
-effect is therefore structural, not a data error. A dummy for "after the home
+ordinary midday lull. The U.S.-only control ABR shows no such shift. Because
+the timing follows the European close, the effect is structural, not a data
+error. A dummy for "after the home
 market closes" may help forecast volatility for these European listings.
 
 ### 2.4 Sample coverage and implications for the study design
 
-**Table 2.2 — Trading days per asset and month (2021).**
+**Table 2.3 — Trading days per asset and month (2021).**
 
 | Asset | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Total |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -221,10 +241,11 @@ only volume is U-shaped:
 - Absolute returns start about **3.6×** the daily average at the open, decay
   to about 0.8× by midday, and rise only slightly into the close: back to
   about 1× in the last few minutes and 1.3× in the final minute.
-- Volume is U-shaped, reaching about **11×** in the opening and closing auction
-  minutes.
-- Spreads start about 2.7× wider at the open and narrow through the day, with a
-  spike in the final minute.
+- Volume is U-shaped. It reaches about **11×** the daily average in the first
+  and last minute of the session, against about 0.6× at midday.
+- Spreads start about 2.7× the daily average at the open and narrow through
+  the day, to about 0.6× just before the close. They then jump to about 3×
+  in the final minute.
 
 The narrow band shows that the pattern is common to all assets once each is
 normalized to its own level. This supports time-of-day features, normalizing
@@ -246,7 +267,8 @@ and absolute returns, computed only over pairs within the same trading day
 
 Returns are essentially uncorrelated beyond the first lag. The small negative
 lag-1 value is consistent with bid–ask bounce. Absolute returns stay
-positively correlated for more than two hours and decay slowly. Recent
+positively correlated over the whole two-hour range we measured (0.075 at lag
+120) and decay slowly. Recent
 volatility therefore carries information about future volatility, while
 recent returns carry little about future returns. This is the empirical basis
 for predicting $RV_{t,H}$ rather than returns, and for the historical-volatility

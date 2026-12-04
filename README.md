@@ -5,7 +5,7 @@ IEOR 4525 (Machine Learning) team project, Fall 2026.
 **Question.** How well can recent trading activity, bid–ask behavior, cross-asset
 information and time-of-day effects predict an asset's realized volatility over the
 next H = 5, 15 or 30 minutes? The data are one-minute trade, bid and ask bars for
-17 U.S. equities from January to August 2021. We compare a historical-volatility
+17 U.S.-listed stocks from January to August 2021. We compare a historical-volatility
 baseline, Ridge, Lasso and XGBoost, each trained three ways: one model per asset,
 one pooled model, and a pooled model with asset-normalized features.
 

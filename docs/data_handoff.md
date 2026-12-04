@@ -78,11 +78,13 @@ day (09:30–15:59 US/Eastern). Each bar is labelled by its **start** minute.
 | 1 | **Asset date ranges differ** (Jan 4 / Jan 11 / Feb 1 / Apr 14 starts; Jul 13 – Aug 13 ends). TSLA, AMZN, NET, USX have only ~8 July trading days; COIN has no Jan–Mar data. | **C** (splits), all | Decide whether folds are defined on calendar months for all assets (unbalanced folds) or restricted to a common window. Report per-asset test sizes. |
 | 2 | **Illiquid assets:** TGP has no trade in 61% of minutes, USX 45%. Spreads 26 / 38 bps vs 2–10 bps for the rest. | **B**, D, E | Many zero returns → targets pile up at $\log\epsilon$. Proposal: keep them, flag as illiquid, and report results with and without TGP/USX. |
 | 3 | ASML 13%, ABR 6%, UBS 6% minutes without trades (quotes nearly complete). | B | Fine with forward-fill; mention in report. |
-| 4 | 5 day-opens with no trade in the first minute (NET 4, NFLX 1) → `trade_close_ffill` NaN for those minutes. | B | Drop rows with NaN price before returns. |
+| 4 | `trade_close_ffill` is NaN in 5 opening minutes. On 4 NET days the first trade came at 09:31. On NFLX 2021-02-01 the raw 09:30 trade bar had a corrupted `#NAME?` timestamp and was dropped. | B | Drop rows with NaN price before computing returns. |
 | 5 | **BA, GS, UAL are missing 2021-06-03 and 06-04** (a download gap; other assets have those days). | C | Nothing to fix; just be aware that the June fold has 20 days for these three. |
-| 6 | **ASML loses liquidity after the European close**: trade gaps rise from ~4% to ~20% at 11:30 ET (12:30 ET on Mar 15–26, when only the U.S. was on DST). UBS shows a weaker version of the same effect. | B, C | A possible feature: an "after the home market closes" dummy for ASML/UBS. Remember the DST shift. See report Fig 2.1 and Table 2.3. |
+| 6 | **ASML loses liquidity after the European close**: trade gaps rise from ~4% to ~20% at 11:30 ET (12:30 ET on Mar 15–26, when only the U.S. was on DST). UBS shows a weaker version of the same effect. | B, C | A possible feature: an "after the home market closes" dummy for ASML/UBS. Remember the DST shift. See report Fig 2.1 and Table 2.2. |
+| 7 | **Closing auction likely excluded for NYSE names.** We keep 09:30–15:59 bars. For the 9 NYSE-listed stocks a 16:00 trade bar exists almost every day, usually with more volume than 15:59 (likely the closing auction). Nasdaq names have one on only 15–33 days. | all | Current choice follows the PDF (regular hours end at 16:00). Say so if you think the 16:00 bar should be kept. |
+| 8 | **Zero targets for illiquid names at H = 5:** RV over the next 5 min is exactly 0 for 20.9% of TGP and 10.7% of USX rows (≤ 1.9% at H = 15, ~0 at H = 30). | B | Choose $\epsilon$ with this in mind; see issue #2. |
 
-Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.2).
+Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.3).
 
 ---
 
@@ -92,7 +94,7 @@ So the evaluation code can be written now against fake data, please save
 predictions in this format:
 
 **Path:** `outputs/predictions/{model}_{pipeline}_H{H}.parquet`
-e.g. `xgb_pooled_H15.parquet`, `ridge_per_asset_H5.parquet`, `baseline_na_H30.parquet`
+e.g. `xgb_pooled_H15.parquet`, `ridge_per_asset_H5.parquet`, `baseline_none_H30.parquet`
 
 | Column | Type | Notes |
 |---|---|---|
@@ -100,7 +102,7 @@ e.g. `xgb_pooled_H15.parquet`, `ridge_per_asset_H5.parquet`, `baseline_na_H30.pa
 | `ts` | datetime | forecast origin time $t$ |
 | `H` | int | 5, 15, 30 |
 | `model` | str | `baseline`, `ridge`, `lasso`, `xgb` |
-| `pipeline` | str | `per_asset`, `pooled`, `pooled_norm`, `loao` |
+| `pipeline` | str | `per_asset`, `pooled`, `pooled_norm`, `loao`; `none` for the baseline (no training) |
 | `fold` | str | `1`–`4` (validation) or `test` (July) |
 | `feature_set` | str | `all`, `no_quote` (for the quote-feature ablation) |
 | `y_true` | float | $\log(RV_{t,H}+\epsilon)$ |

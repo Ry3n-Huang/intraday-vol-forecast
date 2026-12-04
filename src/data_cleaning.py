@@ -18,8 +18,9 @@ Output: one row per (asset, regular-trading-hours minute) on a full
     * minutes_to_close tells how many later minutes exist in the same session,
       so a forward-H target is valid only when minutes_to_close >= H.
 
-Timestamps in the raw files are already US/Eastern local time (trade opens at
-09:30 on both sides of the 2021-03-14 DST switch), so no conversion is done.
+Timestamps in the raw files are already US/Eastern local time (quotes start at
+03:59 and trades at 09:30 on both sides of the 2021-03-14 U.S. DST switch),
+so no conversion is done.
 
 Usage (from the repo root):
     python src/data_cleaning.py                 # all assets
@@ -68,7 +69,8 @@ def parse_block(raw: pd.DataFrame, first_col: int) -> tuple[pd.DataFrame, dict]:
     block = block[~bad_ts]
 
     # Files mix "1/4/21 9:30" and "2021-01-04 09:30:00"; some quote bars
-    # outside RTH carry ":01" seconds -> floor everything to the minute.
+    # (the whole first day in nine files, plus a few out-of-hours bars)
+    # carry ":01" seconds -> floor everything to the minute.
     block["ts"] = pd.to_datetime(block["ts"], format="mixed").dt.floor("min")
     for col in FIELDS:
         block[col] = pd.to_numeric(block[col], errors="coerce")
@@ -108,8 +110,8 @@ def build_grid(blocks: dict[str, pd.DataFrame]) -> pd.DatetimeIndex:
     """Full 390-minute grid for every day with any RTH observation.
 
     The very first and last day are clipped to the observed range so we do
-    not invent minutes before an IPO (COIN starts 13:25) or after the end of
-    the download (TSLA stops at 15:49 on its last day).
+    not invent minutes before a listing (COIN starts 13:25 on 2021-04-14) or
+    after the end of the download (NET's last bar is 15:45 on its last day).
     """
     all_ts = pd.concat([b["ts"] for b in blocks.values()])
     if all_ts.empty:
