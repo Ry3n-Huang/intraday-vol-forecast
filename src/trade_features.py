@@ -16,9 +16,9 @@ import pyarrow.parquet as pq
 from numpy.lib.stride_tricks import sliding_window_view
 
 if __package__:
-    from .config import EPSILON, HORIZONS, TOD_LOOKBACK, TOD_MIN_HISTORY, WINDOWS
+    from .config import HORIZONS, TOD_LOOKBACK, TOD_MIN_HISTORY, WINDOWS, log_rv
 else:
-    from config import EPSILON, HORIZONS, TOD_LOOKBACK, TOD_MIN_HISTORY, WINDOWS
+    from config import HORIZONS, TOD_LOOKBACK, TOD_MIN_HISTORY, WINDOWS, log_rv
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,7 +119,7 @@ def _one_asset(frame: pd.DataFrame) -> pd.DataFrame:
         valid = run.eq(run.shift(-horizon)) & frame["minutes_to_close"].ge(horizon)
         future_rv = past_rv[horizon].shift(-horizon).where(valid)
         labels[f"rv_fwd_{horizon}m"] = future_rv
-        labels[f"y_log_rv_{horizon}m"] = np.log(future_rv + EPSILON)
+        labels[f"y_log_rv_{horizon}m"] = log_rv(future_rv, horizon)
 
     return pd.concat([frame[KEYS], pd.DataFrame(features), pd.DataFrame(labels)], axis=1)
 

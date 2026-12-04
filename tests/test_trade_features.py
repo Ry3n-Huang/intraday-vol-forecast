@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
+from src.config import EPSILON_BY_HORIZON
 from src.trade_features import build_trade_features
 
 
@@ -46,7 +47,8 @@ class TradeFeatureTests(unittest.TestCase):
                 for t in (0, 2, len(prices) - h - 1):
                     rv = np.linalg.norm(steps[t:t + h])
                     self.assertAlmostEqual(panel.at[t, f"rv_fwd_{h}m"], rv)
-                    self.assertAlmostEqual(panel.at[t, f"y_log_rv_{h}m"], np.log(rv + 1e-8))
+                    self.assertAlmostEqual(panel.at[t, f"y_log_rv_{h}m"],
+                                           np.log(rv + EPSILON_BY_HORIZON[h]))
                 self.assertTrue(panel[f"rv_fwd_{h}m"].iloc[-h:].isna().all())
                 self.assertTrue(panel[f"y_log_rv_{h}m"].iloc[-h:].isna().all())
 
@@ -60,7 +62,7 @@ class TradeFeatureTests(unittest.TestCase):
         self.assertEqual(out.at[237, "x_volume"], 0)
         self.assertEqual(out.at[237, "x_has_trade"], 0)
         self.assertEqual(out.at[236, "rv_fwd_5m"], 0)
-        self.assertAlmostEqual(out.at[236, "y_log_rv_5m"], np.log(1e-8))
+        self.assertAlmostEqual(out.at[236, "y_log_rv_5m"], np.log(EPSILON_BY_HORIZON[5]))
         self.assertAlmostEqual(out.at[237, "rv_fwd_5m"], np.log(1.1))
         self.assertTrue(out.loc[238:, "rv_fwd_5m"].isna().all())
 

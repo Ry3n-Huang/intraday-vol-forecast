@@ -2,7 +2,7 @@
 
 Run these commands from the repository root after A's cleaning step. The first
 command rebuilds the panel from the combined cleaned Parquet; the second
-regenerates the report figure and both diagnostic tables.
+regenerates the report figure and diagnostic tables.
 
 ```bash
 python src/trade_features.py
@@ -48,13 +48,42 @@ can supply a carried price. Intraday windows stop at session breaks.
 | `x_volume`, `x_value`, `x_ticks` | Current traded shares, dollar value, and number of trade ticks. Each also has rolling `_sum_{W}m` and `_mean_{W}m` for W = 5, 15, 30. |
 | `x_volume_accel_{W}m`, `x_volume_tod_z` | Current volume divided by the preceding W-bar mean minus one; same-minute volume z-score using up to 20 preceding asset sessions, at least five observations and sample standard deviation. |
 | `x_has_trade`, `x_trade_share_{W}m` | Whether this minute had a trade; fraction of the last W grid minutes with a trade. |
-| `rv_fwd_{H}m`, `y_log_rv_{H}m` | Future realized volatility and its natural log after adding `EPSILON = 1e-8`; H = 5, 15, 30. Use only as outcomes. |
+| `rv_fwd_{H}m`, `y_log_rv_{H}m` | Future realized volatility and its natural log after adding the offset for H from `src/config.py`; H = 5, 15, 30. Use only as outcomes. |
 
 **Missing values.** The first bars of a session can have valid targets and
 incomplete historical features. Undefined ratios and same-clock z-scores
 remain missing. For models requiring imputation, fit it on training rows only.
-The matching historical baseline at horizon H uses `log(x_rv_{H}m + EPSILON)`.
 Compare model and baseline scores on the same eligible origins.
+
+## Shared target and baseline scale
+
+Use the additive transform in `src/config.py` for both sides. At each horizon
+the offset is the linearly interpolated first percentile of positive future
+RV among January–February 2021 training origins, pooled across stocks.
+The frozen full-precision values are recorded in `EPSILON_BY_HORIZON`.
+
+```python
+from src.config import fit_rv_epsilons, log_rv, rv_from_log
+
+h = 5
+y_true = log_rv(b[f"rv_fwd_{h}m"], h)
+y_baseline = log_rv(b[f"x_rv_{h}m"], h)
+baseline_rv = rv_from_log(y_baseline, h)
+```
+
+Rerun `python src/trade_features.py` if your panel used the original
+`1e-8` scalar. Regenerate baseline predictions and refit models trained on
+those old log targets before comparing scores. The raw RV fields and
+high-volatility labels retain their original meaning. Raw-scale evaluation
+recovers RV by subtracting the same offset after exponentiation, clipping
+predicted values below zero, and squaring the result when variance is needed.
+
+For leave-one-asset-out experiments, compute
+`eps = fit_rv_epsilons(b.loc[b.asset.ne(held_out)])`. The fitter uses only
+January–February observations from those assets. Recreate the log target
+from raw RV and pass `epsilons=eps` to `log_rv` and `rv_from_log` for **all**
+training and held-out rows in that run. This also keeps the baseline on the
+same scale as the model.
 
 ## High-volatility classification
 
@@ -83,3 +112,4 @@ experiment and identify it when comparing results.
 - [Per-asset target coverage](../outputs/tables/trade_label_coverage.csv) counts valid labels by horizon and separately counts origins eligible for the matching historical baseline.
 - [Target distributions](../outputs/figures/fig_trade_target_distribution.png) use the January–February training slice.
 - [Window sensitivity](../outputs/tables/trade_window_sensitivity.csv) compares 5-, 15- and 30-minute lookbacks on identical origins within each horizon in March–June. Section 8.2 of the [report](final_report.md) describes the scaling and results.
+- [Offset comparison](../outputs/tables/trade_baseline_epsilon_comparison.csv) reports old and new log RMSE for the matching-window historical baseline on March–June, its raw-RV RMSE, and the fraction of squared log error on zero observations.
