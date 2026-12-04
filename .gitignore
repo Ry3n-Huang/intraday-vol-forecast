@@ -1,0 +1,12 @@
+# Data (too large for git; regenerate with src/data_cleaning.py)
+data/raw/*
+data/clean/*
+data/features/*
+!data/**/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
