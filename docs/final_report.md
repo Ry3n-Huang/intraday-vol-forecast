@@ -260,10 +260,10 @@ of day.
 and absolute returns, computed only over pairs within the same trading day
 (median and interquartile range across assets).
 
-| Lag | 1 | 5 | 15 | 30 | 60 | 120 |
+| Lag (minutes) | 1 | 5 | 15 | 30 | 60 | 120 |
 |:--|--:|--:|--:|--:|--:|--:|
-| Returns | −0.028 | −0.001 | 0.001 | −0.001 | 0.003 | 0.002 |
-| Absolute returns | 0.275 | 0.243 | 0.200 | 0.169 | 0.125 | 0.075 |
+| Returns (median across assets) | −0.028 | −0.001 | 0.001 | −0.001 | 0.003 | 0.002 |
+| Absolute returns (median across assets) | 0.275 | 0.243 | 0.200 | 0.169 | 0.125 | 0.075 |
 
 Returns are essentially uncorrelated beyond the first lag. The small negative
 lag-1 value is consistent with bid–ask bounce. Absolute returns stay
