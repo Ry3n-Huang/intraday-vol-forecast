@@ -17,7 +17,7 @@ IEOR 4525 — Machine Learning · Fall 2026 · Team project
 | 5 Models & training pipelines | D (baseline, Ridge, Lasso), E (XGBoost) |
 | 6 Evaluation methodology | **A** |
 | 7 Results | A (tables/plots), D, E (interpretation) |
-| 8 Additional experiments | E |
+| 8 Additional experiments | E (cross-asset), B (window sensitivity) |
 | 9 Conclusions | D |
 
 ---
@@ -249,15 +249,65 @@ baseline.
 ## 3. Prediction Target and Features
 
 ### 3.1 Target
-`TODO(B)` — $r_t$, $RV_{t,H}$, $y_{t,H} = \log(RV_{t,H}+\epsilon)$, choice of $\epsilon$,
-$H \in \{5,15,30\}$; high-volatility label (top decile, threshold from training data
-only); distribution plots.
+For each stock, $P_t$ is the last observed trade close as of the end of bar $t$.
+The timestamp identifies the **start** of the bar. For example, the close in
+the 10:00 row is available at 10:01. At that point the 5-minute target uses
+the closes of bars labelled 10:01 through 10:05, with the 10:00 close as the
+starting price. We calculate decimal log returns $r_t=\log P_t-\log P_{t-1}$
+within a trading day and predict
+
+$$RV_{t,H}=\sqrt{\sum_{j=1}^{H}r_{t+j}^{2}},\qquad
+y_{t,H}=\log(RV_{t,H}+10^{-8}),\qquad H\in\{5,15,30\}.$$
+
+The fixed offset keeps genuine zero-volatility windows in the sample. For
+scale, the median 5-minute RV in January–February is 0.00172. A zero maps
+to approximately −18.42 on the log scale. Each horizon has its own validity
+mask, so an origin can supply a 5-minute target even when 30 minutes would
+cross the close. Across all 17 stocks, the grid provides 859,430, 837,100
+and 803,605 valid origins at 5, 15 and 30 minutes, respectively. Adjacent
+origins have overlapping returns.
+
+![Forward log volatility over three horizons in the January–February training period](../outputs/figures/fig_trade_target_distribution.png)
+
+*Figure 3.1.* Among valid January–February training origins, exactly zero RV
+accounts for 1.30% of 5-minute windows, 0.074% of 15-minute windows and
+0.0029% of 30-minute windows. At 5 minutes the corresponding shares for
+TGP and USX are 15.52% and 7.65%. A carried trade price measures the last
+observed transaction price during these quiet intervals.
+
+For the secondary classification task, an origin is labelled high volatility
+when its raw RV strictly exceeds the asset's training-fold 90th percentile
+for that horizon. Ties at the cutoff are negative. Missing RV or an asset
+without a training cutoff gives a missing label. For an unseen-stock experiment,
+a pooled training-asset cutoff is available as a separate definition.
 
 ### 3.2 Price and volatility features
-`TODO(B)`
+At each origin we calculate the trailing log return and realized volatility
+over 1, 5, 15 and 30 minutes. A trailing $W$-minute RV contains returns
+$r_{t-W+1},\ldots,r_t$. The same-window historical baseline can therefore
+be evaluated against the forward target without sharing any returns.
+For each lookback we also measure the rolling high–low range, the distance
+below the window high and the distance above its low, each divided by the
+current close. A minute with no trade contributes its last observed same-day
+price as both the high and low. The 5/15, 5/30 and 15/30 RV ratios measure
+how much of the longer window's volatility came from its most recent minutes.
+Ratios with a zero denominator are missing.
 
 ### 3.3 Trading-activity features
-`TODO(B)`
+The activity measures are traded volume, dollar value and trade tick count.
+We retain each current-bar value and its trailing 5-, 15- and 30-minute sums
+and means. To measure a volume surge, we divide current volume by mean volume
+over the **preceding** $W$ bars and subtract one. We also record whether the
+current bar had a trade and what fraction of each trailing window traded.
+These features distinguish an unchanged price with trades from an unchanged
+price carried through quiet minutes.
+
+To compare activity at the same time of day, we standardize each stock's
+current volume against its volume at that minute in the preceding 20
+available trading sessions. We require at least five observations and use
+the sample standard deviation. Short histories and constant comparison
+samples yield a missing value. A zero-volume bar on the observed grid
+contributes a genuine zero to this history.
 
 ### 3.4 Quote and liquidity features
 `TODO(C)`
@@ -266,8 +316,15 @@ only); distribution plots.
 `TODO(C)` — leave-one-out averages over the other 16 assets.
 
 ### 3.6 Leakage controls
-`TODO(B, C)` — every feature uses information at or before $t$; rolling windows
-are grouped by asset and day.
+Trade features include information available by the end of the current bar.
+Intraday windows restart at a new stock, session or gap in the minute grid.
+The same-clock volume history uses only earlier sessions. Forward RV and
+log RV are target columns and are excluded from the predictor set. Decile
+thresholds must be fitted on the eligible training origins for each fold
+after the horizon gap described in §4. Unit tests change future prices and
+activity and verify that every earlier trade feature stays identical.
+
+`TODO(C)` — document the availability of quote and cross-asset predictors and the fold boundaries.
 
 ---
 
@@ -341,7 +398,30 @@ Table: models × pipelines × H (MAE, RMSE, $R^2_{OOS}$, QLIKE, ρ) on the July 
 ## 8. Additional Experiments
 
 ### 8.1 Leave-one-asset-out generalization — `TODO(E)`
-### 8.2 Sensitivity to rolling-window length — `TODO(B)`
+### 8.2 Sensitivity to rolling-window length
+
+We held the prediction horizon $H$ fixed and varied the length $W$ of past
+volatility history in a simple forecast, $\widehat{RV}_{t,H} =
+RV^{past}_{t,W}\sqrt{H/W}$. The scale factor projects the historical
+per-minute variance rate over $H$ minutes. When $W=H$ this recovers the
+project's historical-volatility baseline. Within each horizon we scored
+all three lookbacks on identical asset-minute origins. Errors are calculated
+after applying $\log(RV+10^{-8})$ to both the observation and forecast.
+
+| Forecast horizon | Matched origins, March–June | RMSE, past 5 min | RMSE, past 15 min | RMSE, past 30 min |
+|---|---:|---:|---:|---:|
+| 5 min | 505,636 | 2.323 | 1.911 | 1.904 |
+| 15 min | 491,386 | 2.015 | 0.814 | 0.645 |
+| 30 min | 470,011 | 2.079 | 0.666 | 0.371 |
+
+The 30-minute lookback gave the lowest MAE and RMSE for this forecast in
+each of the four validation months at all three horizons. For the 5-minute
+horizon, pooled RMSE moved only from 1.911 to 1.904 when extending the
+lookback from 15 to 30 minutes. Short periods with no price movement can
+produce large log errors when volatility resumes, so the chosen offset and
+the mix of liquid and thinly traded stocks matter to this comparison.
+The experiment uses a fixed persistence rule. The effect of window choice
+on fitted models remains a separate question. [Monthly MAE and RMSE](../outputs/tables/trade_window_sensitivity.csv)
 
 ---
 

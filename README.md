@@ -14,15 +14,18 @@ one pooled model, and a pooled model with asset-normalized features.
 | Doc | Read it if you… |
 |---|---|
 | [`docs/data_handoff.md`](docs/data_handoff.md) | use the cleaned data: schema, rules for targets and features, known data issues, prediction file format |
+| [`docs/trade_features.md`](docs/trade_features.md) | use B's targets and trade features, join C's table, or build fold-specific high-volatility labels |
 | [`docs/final_report.md`](docs/final_report.md) | write the report: section owners and `TODO`s |
 
 ## Setup
 
 ```bash
-pip install pandas pyarrow numpy scikit-learn xgboost
+pip install "pandas>=2.0" pyarrow numpy matplotlib scikit-learn xgboost
 # unzip the course data (17 CSVs) into data/raw/
 python src/data_cleaning.py        # writes data/clean/*.parquet (~1 min)
 python src/eda.py                  # EDA figures -> outputs/figures/, tables -> outputs/tables/
+python src/trade_features.py       # B: targets + predictors -> data/features/trade_features.parquet
+python src/trade_diagnostics.py    # B: label coverage, training distribution and validation window study
 ```
 
 The `data/raw`, `data/clean` and `data/features` folders are git-ignored, so
@@ -51,7 +54,7 @@ notebooks/      exploration
 | Role | Scope | Status |
 |---|---|---|
 | A | Data cleaning + evaluation | ✅ cleaning (all 17 assets) · ✅ EDA · ⏳ evaluation code |
-| B | Target + trade features | ⏳ |
+| B | Target + trade features | Targets, feature panel, validation window study and report sections complete |
 | C | Quote, calendar, cross-asset features + splits | ⏳ |
 | D | Baseline, Ridge, Lasso + report lead | ⏳ |
 | E | XGBoost + extra experiments | ⏳ |
