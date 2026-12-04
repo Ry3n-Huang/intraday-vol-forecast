@@ -191,7 +191,13 @@ no data to some folds:
 - BA, GS and UAL are missing **3–4 June 2021** (2 trading days present for
   every other asset), so this is a gap in the download, not a market closure.
 
-`TODO(C)` — state how folds handle this.
+We keep calendar-month folds for every stock instead of restricting the study
+to a common window, so the folds are unbalanced by design. A stock enters a
+fold's training set from its first available day and is scored in a fold only
+once it has at least 10 training days there; this removes COIN from the April
+fold and nothing else. The two missing June days need no adjustment. Rows
+after 31 July belong to no fold. Because July coverage ranges from 8 to 21
+days, test results are reported by stock as well as pooled (§4.3).
 
 ### 2.5 Exploratory analysis
 
@@ -318,10 +324,56 @@ samples yield a missing value. A zero-volume bar on the observed grid
 contributes a genuine zero to this history.
 
 ### 3.4 Quote and liquidity features
-`TODO(C)`
+Let $A_t$ and $B_t$ be the last observed ask and bid closes of the session as
+of bar $t$, and $M_t=(A_t+B_t)/2$ their midpoint. The relative spread is
+
+$$S_t=\frac{A_t-B_t}{M_t}.$$
+
+It is missing before the day's first quote and on the two minutes in the
+sample where the bid exceeds the ask. From the spread we calculate its change
+over 1, 5, 15 and 30 minutes, its mean and sample standard deviation over the
+last 5, 15 and 30 bars, and the current spread relative to that mean, which
+shows whether the spread is widening against its recent level.
+
+From the midpoint we calculate log returns over 1, 5, 15 and 30 minutes and
+the realized volatility of one-minute midpoint returns over 5, 15 and 30
+minutes. Trades alternate between the bid and the ask, so trade-based RV
+includes that bounce; midpoint RV does not.
+
+Bid-versus-ask imbalance is $(b_t-a_t)/(b_t+a_t)$, where $b_t$ and $a_t$ are
+the bid-side and ask-side totals of either quoted size or number of quote
+updates. We calculate it for the current bar and for trailing 5-, 15- and
+30-minute sums. It lies between −1 and 1 and is missing when neither side was
+active. We omit a dollar-value version because value is price times size and
+duplicates the size imbalance within a stock.
+
+Last, we record the number of quote updates per bar and its trailing means,
+whether the minute had both a bid and an ask bar, and the share of trailing
+minutes that did. These separate an active quote from a stale carried one,
+which matters for TGP and USX, where 61% and 44% of minutes have no such bar.
 
 ### 3.5 Calendar and cross-asset features
-`TODO(C)` — leave-one-out averages over the other 16 assets.
+**Calendar.** We use minutes since the open and three sine–cosine pairs with a
+period of one session, which let a linear model fit the intraday pattern in
+Figure 2.2 as a smooth curve. Indicators mark the first and last 30 minutes.
+Day of week enters as four indicators with Monday as the reference. One more
+indicator equals 1 for ASML and UBS after their home exchange closes at 17:30
+local time, following the liquidity drop documented in §2.3. That is 11:30 ET,
+or 12:30 ET on 15–26 March when only the U.S. was on daylight saving time.
+
+**Cross-asset.** For stock $i$ at minute $t$ and a trailing quantity $x$
+(the log return or RV of §3.2 over 1, 5, 15 or 30 minutes) we take the mean
+over the other stocks observed at that minute:
+
+$$\bar{x}_{-i,t}=\frac{1}{|S_{i,t}|}\sum_{j\in S_{i,t}}x_{j,t},\qquad
+S_{i,t}=\{\,j\neq i:\ x_{j,t}\ \text{is observed}\,\}.$$
+
+The stock's own value is excluded, so the feature measures market conditions
+instead of repeating the stock's own history. We require at least three
+contributors and record their number as a feature. That number is 16 only
+from 14 April to 13 July; it is at most 10 in January, 15 before COIN lists,
+and 5 in August. The averages are in raw units, so their level shifts when a
+volatile stock enters or leaves.
 
 ### 3.6 Leakage controls
 Trade features include information available by the end of the current bar.
@@ -332,15 +384,90 @@ thresholds must be fitted on the eligible training origins for each fold
 after the horizon gap described in §4. Unit tests change future prices and
 activity and verify that every earlier trade feature stays identical.
 
-`TODO(C)` — document the availability of quote and cross-asset predictors and the fold boundaries.
+Quote features follow the same rules as trade features. Cross-asset features
+for bar $t$ use the other stocks' bars with the same timestamp. Those bars
+close at the same moment as the stock's own bar, so the averages become
+available together with its own features. Calendar features are fixed in
+advance. Unit tests change every bid, ask and activity value from a given
+minute onward, for all stocks at once, and verify that every earlier quote,
+calendar and cross-asset feature stays identical.
+
+Fold boundaries fall at midnight between two sessions (§4). No target window
+and no intraday feature window spans a boundary. The same-clock volume score
+is the only predictor that reaches across sessions, and it looks backward.
 
 ---
 
 ## 4. Validation Design
 
-`TODO(C)` — expanding-window folds (Jan–Feb → Mar, …, Jan–Jun → Jul test), gap of at
-least $H$ minutes, scaling and tuning inside training folds only, July held out
-until all choices are fixed. Leave-one-asset-out design.
+### 4.1 Chronological folds
+Adjacent origins share $H-1$ of their $H$ forward returns and almost all of
+their trailing windows. A random split would place these near-duplicates on
+both sides and overstate accuracy, so we split by time only. Each fold trains
+on all data from the start of the sample to a month boundary and evaluates on
+the next calendar month. The training set grows from fold to fold.
+
+**Table 4.1 — Folds and labelled origins at H = 15.**
+
+| Fold | Training period | Evaluation period | Stocks | Training origins | Evaluation origins | Shortest gap (min) |
+|:--|:--|:--|--:|--:|--:|--:|
+| 1 | 4 Jan – 26 Feb | 1 – 31 Mar | 16 | 181,124 | 137,999 | 3,930 |
+| 2 | 4 Jan – 31 Mar | 1 – 30 Apr | 16 | 319,123 | 125,999 | 1,050 |
+| 3 | 4 Jan – 30 Apr | 3 – 28 May | 17 | 449,762 | 127,499 | 3,930 |
+| 4 | 4 Jan – 28 May | 1 – 30 Jun | 17 | 577,261 | 137,999 | 5,370 |
+| Test | 4 Jan – 30 Jun | 1 – 30 Jul | 17 | 715,260 | 99,340 | 1,050 |
+
+Source: `outputs/tables/fold_summary.csv`, which also lists H = 5 and H = 30;
+their counts differ from these by at most 4%. An origin is counted when it has
+a label for the horizon.
+
+### 4.2 Gap between training and evaluation
+The label of origin $t$ uses bars up to $t+H$, the last of which closes $H+1$
+minutes after $t$. A training origin is kept only if that time is no later
+than the start of the evaluation period. Targets end within their session
+(§3.1) and folds change at a month boundary, so this rule removes no rows in
+our sample; it keeps the property in place if a boundary is ever moved. The
+shortest gap between the end of the last training label and the first
+evaluation bar is 1,050 minutes, from 16:00 to 09:30 the next day, against a
+longest horizon of 30 minutes.
+
+### 4.3 Uneven coverage
+Folds use calendar months for every stock, so stocks contribute different
+amounts (Table 2.2). A stock is scored in a fold only if it has at least 10
+training days there. This keeps per-asset and pooled models on the same rows.
+It removes only COIN from fold 2 (4,640 labelled origins at H = 15); COIN
+enters in fold 3 with 13 training days. The 23,400 rows from 2–13 August,
+which exist for six stocks, are in no fold because the final test is July.
+
+### 4.4 What is fitted inside a fold
+Every data-dependent step uses the fold's training origins only: imputation,
+scaling, per-asset normalization, feature selection, hyperparameters and the
+high-volatility cutoff. The one quantity fixed in advance is the target
+offset $\epsilon_H$, fitted on January–February (§3.1), which lies inside
+every fold's training period.
+
+Volatility fell after the first quarter of 2021. With each stock's cutoff
+set at its training 90th percentile, the share of high-volatility evaluation
+origins at H = 15 is 15.8%, 2.4%, 5.0% and 2.3% in folds 1 to 4. Folds
+therefore cover different regimes, and classification scores are not directly
+comparable across them.
+
+### 4.5 Final test
+July stays untouched until every modeling choice is fixed. Each chosen model
+is then refitted on January–June and scored on July once. The split code
+enforces this: it returns the test fold only on an explicit request.
+
+### 4.6 Leave-one-asset-out design
+For a held-out stock and a fold, we train a pooled model on the other 16
+stocks over the fold's training period and score the held-out stock over the
+fold's evaluation month. Separating by time as well as by stock prevents a
+market-wide move from appearing on both sides at the same minute. The
+training-history rule of §4.3 does not apply to the held-out stock. For these
+runs the cross-asset averages are rebuilt without the held-out stock, and the
+target offsets are refitted on the remaining stocks (§3.1). Results are in
+§8.1.
+
+`TODO(E)` — confirm that both steps were applied in the §8.1 runs.
 
 ---
 
