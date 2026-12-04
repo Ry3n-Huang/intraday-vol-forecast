@@ -32,7 +32,6 @@ TABLE_DIR = ROOT / "outputs" / "tables"
 # Reference palette (light mode), categorical slots in fixed order.
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 BAND = "#b6d5f8"          # blue 150, IQR bands behind the blue series
-OTHER = "#9c9c9c"          # "all other assets" context line
 INK, INK2, GRID = "#191919", "#666666", "#e5e5e5"
 
 MAX_LAG = 120  # minutes, for the autocorrelation figure
@@ -97,8 +96,10 @@ def fig_missing_by_minute(df: pd.DataFrame, path: Path) -> None:
     others = [a for a in miss.columns if a not in focus]
 
     fig, ax = plt.subplots(figsize=(7.2, 3.6))
-    ax.plot(x, miss[others].median(axis=1), color=OTHER, lw=1.5,
-            label=f"Other {len(others)} assets (median)")
+    # The other assets hug zero, so a line would just sit on the axis; say it instead.
+    worst = float(miss[others].max().max())
+    ax.text(388, 97, f"Other {len(others)} assets: below {np.ceil(worst):.0f}% "
+            "at every time of day", ha="right", va="top", fontsize=7.5, color=INK2)
     for a, c in zip(focus, SERIES):
         ax.plot(x, miss[a], color=c, label=a)
     # direct labels just above each line at midday, nudged apart
@@ -111,16 +112,37 @@ def fig_missing_by_minute(df: pd.DataFrame, path: Path) -> None:
                 bbox=dict(boxstyle="square,pad=0.1", fc="white", ec="none", alpha=0.8))
         last_y = y
     ax.axvline(120, color=INK2, lw=0.8, ls=(0, (3, 3)))
-    ax.text(122, 92, "European close (11:30 ET)", fontsize=7.5, color=INK2)
+    ax.text(122, 86, "European close (11:30 ET on most days)", fontsize=7.5, color=INK2)
     time_axis(ax)
     ax.set_ylim(-1, 100)
     ax.set_ylabel("Minutes with no trade (%)")
     ax.set_title("Share of minutes with no trade, by time of day")
-    ax.legend(loc="upper center", ncol=6, bbox_to_anchor=(0.5, -0.12),
+    ax.legend(loc="upper center", ncol=5, bbox_to_anchor=(0.5, -0.12),
               handlelength=1.5, columnspacing=1.2)
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
+
+
+def eu_close_dst_check(df: pd.DataFrame, assets=("ASML", "UBS", "ABR")) -> pd.DataFrame:
+    """Natural experiment: 2021-03-15..26 the U.S. is on DST but Europe is not,
+    so the 17:30 CET European close falls at 12:30 ET instead of 11:30 ET.
+    If the midday trade gap is caused by the European close, it should shift
+    by one hour in that window. ABR (U.S.-only) is the control."""
+    bins = [0, 90, 120, 180, 210, 390]
+    labels = ["09:30-11:00", "11:00-11:30", "11:30-12:30", "12:30-13:00", "13:00-16:00"]
+    out = []
+    for a in assets:
+        g = df[df["asset"] == a]
+        window = (g["date"] >= "2021-03-15") & (g["date"] <= "2021-03-26")
+        b = pd.cut(g["minute_idx"], bins, right=False, labels=labels)
+        for name, m in [("EU close 11:30 ET (normal)", ~window),
+                        ("EU close 12:30 ET (Mar 15-26)", window)]:
+            row = 100 * (1 - g[m].groupby(b[m], observed=True)["has_trade"].mean())
+            out.append(pd.Series(row.round(1), name=(a, name)))
+    tab = pd.DataFrame(out)
+    tab.index = pd.MultiIndex.from_tuples(tab.index, names=["asset", "period"])
+    return tab
 
 
 # --------------------------------------------------------------------------
@@ -230,6 +252,9 @@ def main() -> None:
     print(cov.to_string())
 
     fig_missing_by_minute(df, FIG_DIR / "fig_missing_by_minute.png")
+    dst = eu_close_dst_check(df)
+    dst.to_csv(TABLE_DIR / "eu_close_dst_check.csv")
+    print("\nno-trade % by time bin (EU close DST check)\n", dst.to_string())
     fig_intraday_pattern(df, FIG_DIR / "fig_intraday_pattern.png")
     acf = fig_vol_persistence(df, FIG_DIR / "fig_vol_persistence.png")
     acf.to_csv(TABLE_DIR / "acf_by_asset.csv", index=False)

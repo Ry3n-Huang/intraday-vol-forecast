@@ -80,7 +80,7 @@ day (09:30–15:59 US/Eastern). Each bar is labelled by its **start** minute.
 | 3 | ASML 13%, ABR 6%, UBS 6% minutes without trades (quotes nearly complete). | B | Fine with forward-fill; mention in report. |
 | 4 | 5 day-opens with no trade in the first minute (NET 4, NFLX 1) → `trade_close_ffill` NaN for those minutes. | B | Drop rows with NaN price before returns. |
 | 5 | **BA, GS, UAL are missing 2021-06-03 and 06-04** (a download gap; other assets have those days). | C | Nothing to fix; just be aware that the June fold has 20 days for these three. |
-| 6 | **ASML and UBS lose liquidity after 11:30 ET** (their European home markets close). Trade gaps rise from ~2% to ~20% after 11:30. | B, C | A possible feature: an "after European close" dummy for European ADRs. See report Fig 2.1. |
+| 6 | **ASML loses liquidity after the European close**: trade gaps rise from ~4% to ~20% at 11:30 ET (12:30 ET on Mar 15–26, when only the U.S. was on DST). UBS shows a weaker version of the same effect. | B, C | A possible feature: an "after the home market closes" dummy for ASML/UBS. Remember the DST shift. See report Fig 2.1 and Table 2.3. |
 
 Trading days per asset and month: `outputs/tables/coverage_by_month.csv` (report Table 2.2).
 

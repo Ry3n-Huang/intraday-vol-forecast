@@ -133,11 +133,37 @@ nearly complete quotes.
 ![Figure 2.1](../outputs/figures/fig_missing_by_minute.png)
 
 **Figure 2.1 — Share of minutes with no trade, by time of day** (5-minute bins).
-The five assets with the most gaps are shown; the other 12 sit at about 0%.
-Gaps are largest at midday for TGP and USX. **ASML and UBS** jump at **11:30 ET**,
-when their home exchanges (Euronext Amsterdam and SIX Swiss) close at 17:30
-CET. After that, the U.S. listing loses much of its liquidity. The pattern holds
-in every month of the sample, so it is structural rather than a data error.
+The five assets with the most gaps are shown. The other 12 stay below 3% at
+every time of day, so they are not drawn.
+TGP and USX, the two illiquid names, have the largest gaps, which peak at
+midday. ABR and UBS show a milder midday lull. **ASML** jumps sharply at
+**11:30 ET**, from about 4% to 20% of minutes without a trade. That is when its
+home exchange, Euronext Amsterdam, closes (17:30 CET); after that, price
+discovery moves away from the U.S. listing.
+
+The calendar gives a natural experiment to test this. From 15 to 26 March 2021
+the U.S. was already on daylight-saving time but Europe was not, so the
+European close fell at 12:30 ET instead of 11:30 ET (Table 2.3).
+
+**Table 2.3 — Minutes with no trade (%) by time of day: normal days vs. the
+two weeks when the European close was at 12:30 ET.**
+
+| Asset | European close | 11:00–11:30 | 11:30–12:30 | 12:30–13:00 |
+|:--|:--|--:|--:|--:|
+| ASML | 11:30 ET (normal)     | 4.2 | **20.1** | 24.6 |
+| ASML | 12:30 ET (Mar 15–26)  | 3.3 | **4.8**  | **15.7** |
+| UBS  | 11:30 ET (normal)     | 3.9 | 9.9  | 10.7 |
+| UBS  | 12:30 ET (Mar 15–26)  | 1.3 | 3.2  | 7.7  |
+| ABR (U.S. control) | 11:30 ET (normal)    | 4.9 | 7.6  | 9.7  |
+| ABR (U.S. control) | 12:30 ET (Mar 15–26) | 9.0 | 14.0 | 13.3 |
+
+Source: `outputs/tables/eu_close_dst_check.csv`.
+
+When the European close moves to 12:30 ET, ASML's jump moves with it. UBS
+(SIX Swiss Exchange) shows the same shift but more weakly, mixed with an
+ordinary midday lull. The U.S.-only control ABR shows no such shift. The
+effect is therefore structural, not a data error. A dummy for "after the home
+market closes" may help forecast volatility for these European listings.
 
 ### 2.4 Sample coverage and implications for the study design
 
