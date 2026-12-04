@@ -8,10 +8,10 @@ quote/calendar feature files from C), merges them on (asset, ts), and fits:
   pipelines : per_asset, pooled, pooled_norm (asset one-hot + per-asset z-scored features)
   horizons  : 5, 15, 30 minutes
 
-Validation: monthly expanding window (train on months[:k], validate on month k),
-with an H-minute gap removed from the end of each training period. All imputation,
-scaling, normalization and alpha tuning are fit on the training portion only.
-The last month is the final test set and is only evaluated with --final.
+Validation: C's iter_folds (src/splits.py). Folds 1-4 train on Jan..k and evaluate
+on the next month (Mar-Jun); the gap, label filtering and COIN exclusion are built in.
+All imputation, winsorizing, scaling, normalization and alpha tuning are fit on
+training rows only. July is the locked test fold, evaluated only with --final.
 
 Outputs (results/):
   preds_linear[_final].parquet : asset, ts, H, fold, model, pipeline, y_true, y_pred
@@ -22,11 +22,13 @@ Outputs (results/):
 Usage:
   python src/linear_models.py --quick          # one fold, sanity check
   python src/linear_models.py                  # all CV folds
+  python src/linear_models.py --no-quote       # trade features only (quote ablation)
   python src/linear_models.py --final          # final test (run once, at the end)
 """
 
 import argparse
 import glob
+import sys
 import warnings
 from pathlib import Path
 
@@ -44,7 +46,10 @@ from sklearn.exceptions import ConvergenceWarning
 warnings.filterwarnings("ignore", category=LinAlgWarning)
 # Lasso uses a loose tol below; remaining non-convergence at the smallest alphas is not informative
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
+
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.splits import iter_folds  # C's folds: 1-4 (Jan-Jun), locked test fold (Jul)
 FEAT_DIR = ROOT / "data" / "features"
 OUT_DIR = ROOT / "results"
 
@@ -52,11 +57,12 @@ HORIZONS = [5, 15, 30]
 ALPHAS = np.logspace(-4, 2, 13)          # Ridge
 LASSO_ALPHAS = np.logspace(-4, 0, 9)     # Lasso: larger alphas zero out everything on this target scale
 MAX_ROWS_LASSO = 200_000      # subsample (most recent rows) for Lasso tuning speed
-MIN_TRAIN_ROWS = 2_000        # skip per-asset fits with too little history (e.g. COIN early folds)
-CLIP_Q = 0.001                # winsorize features at the 0.1% / 99.9% training quantiles
+MIN_TRAIN_ROWS = 2_000
+CLIP_Q = 0.001                # winsorize features at the 0.1% / 99.9% training quantiles        # skip per-asset fits with too little history (e.g. COIN early folds)
+
 # Heavy-tailed, non-negative activity features get log1p before scaling
 LOG1P_KEYS = ("volume", "value", "ticks")
-LOG1P_SKIP = ("accel", "share", "tod_z")
+LOG1P_SKIP = ("accel", "share", "tod_z", "imb")  # imbalances lie in [-1, 1]
 
 
 # --------------------------------------------------------------------------- data
@@ -89,30 +95,13 @@ def infer_eps(df, H):
     return float(max(eps, 0.0))
 
 
-def make_folds(df, final=False):
-    # Monthly expanding window; last month is the held-out test set
-    months = sorted(df["ts"].dt.to_period("M").unique())
-    month_of = df["ts"].dt.to_period("M")
-    if final:
-        yield "test", month_of < months[-1], month_of == months[-1]
-        return
-    for k in range(2, len(months) - 1):
-        yield f"fold{k - 1}", month_of < months[k], month_of == months[k]
-
-
-def apply_gap(train, H):
-    # Drop the last H minutes of the training period so no target overlaps validation
-    cutoff = train["ts"].max() - pd.Timedelta(minutes=H)
-    return train[train["ts"] <= cutoff]
-
-
 # --------------------------------------------------------------------------- models
 
 def make_model(kind, H, rows_per_minute):
     cv = TimeSeriesSplit(n_splits=3, gap=H * rows_per_minute)
     if kind == "ridge":
         est = RidgeCV(alphas=ALPHAS, cv=cv)
-    else: 
+    else:
         est = LassoCV(alphas=LASSO_ALPHAS, cv=cv, max_iter=10000, tol=1e-3,
                       selection="random", random_state=0, n_jobs=-1)
     return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), est)
@@ -154,6 +143,7 @@ def fit_predict(tr, te, feats, H, kind, rows_per_minute):
     y_pred = np.clip(m.predict(X_te), y_tr.min(), y_tr.max())
     return y_pred, est.alpha_, pd.Series(est.coef_, index=feats)
 
+
 def pred_frame(te, H, fold, model, pipeline, y_pred):
     return pd.DataFrame({
         "asset": te["asset"].values, "ts": te["ts"].values, "H": H, "fold": fold,
@@ -173,11 +163,13 @@ def run(df, feats, horizons, models, pipelines, final, quick):
         eps = infer_eps(df, H)
         print(f"\n=== H={H}  (eps={eps:.2e}) ===")
 
-        for i, (fold, tr_mask, te_mask) in enumerate(make_folds(df, final)):
+        for i, (fold, tr_mask, te_mask) in enumerate(iter_folds(df, H, include_test=final)):
+            fold = str(fold)
+            if final and fold != "test":
+                continue  # --final scores only the held-out July fold
             if quick and i > 0:
                 break
-            train = apply_gap(df[tr_mask], H)
-            test = df[te_mask & df[ycol].notna()]
+            train, test = df[np.asarray(tr_mask)], df[np.asarray(te_mask)]
             print(f"[{fold}] train={len(train):,} test={len(test):,}")
 
             # Historical-volatility baseline: past H-minute RV predicts next H-minute RV
@@ -243,17 +235,20 @@ def main():
     ap.add_argument("--pipelines", nargs="+", default=["per_asset", "pooled", "pooled_norm"],
                     choices=["per_asset", "pooled", "pooled_norm"])
     ap.add_argument("--quick", action="store_true", help="first fold only")
-    ap.add_argument("--final", action="store_true", help="evaluate on the held-out last month")
+    ap.add_argument("--final", action="store_true", help="evaluate on the locked July test fold")
+    ap.add_argument("--no-quote", action="store_true", help="drop quote features (x_q_*)")
     args = ap.parse_args()
 
     df, feats = load_features()
+    if args.no_quote:
+        feats = [c for c in feats if not c.startswith("x_q_")]
     print(f"loaded {len(df):,} rows, {df['asset'].nunique()} assets, {len(feats)} features")
 
     preds, alphas, coefs = run(df, feats, args.horizons, args.models, args.pipelines,
                                args.final, args.quick)
 
     OUT_DIR.mkdir(exist_ok=True)
-    tag = "_final" if args.final else ("_quick" if args.quick else "")
+    tag = ("_final" if args.final else "_quick" if args.quick else "") + ("_noquote" if args.no_quote else "")
     preds.to_parquet(OUT_DIR / f"preds_linear{tag}.parquet", index=False)
     alphas.to_csv(OUT_DIR / f"alphas_linear{tag}.csv", index=False)
     if not coefs.empty:
