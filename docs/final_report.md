@@ -623,6 +623,10 @@ XGBoost. Table 7.3b repeats the comparison for XGBoost on the same rows.
 
 Spearman rank correlation of the asset-normalized model with realized volatility is 0.73, 0.85 and 0.88 at the three horizons, against 0.60, 0.79 and 0.84 for the baseline.
 
+![Figure 7.3](../outputs/figures/fig_xgb_r2_by_pipeline.png)
+
+**Figure 7.3 — $R^2_{OOS}$ vs. the historical-volatility baseline by pipeline and horizon** (CV, folds 1–4). Lasso from Table 7.3, XGBoost from Table 7.3b. Source: `src/xgb_figures.py`.
+
 Three points follow. First, XGBoost beats the best linear model at every horizon, and the margin grows with the horizon: 0.03 at 5 minutes, 0.08 at 15 and 0.13 at 30. The 30-minute error reduction relative to the baseline rises from 21% to 35%. The linear models' gain shrank with the horizon because the baseline improves; the tree models keep more of it, which indicates nonlinear structure (saturation in the response to recent activity, interactions with time of day) that matters more as the forecast moves away from pure persistence.
 
 Second, the pipeline ranking differs from the linear case. Naive pooling does not hurt XGBoost; it is the second-best pipeline everywhere and beats per-asset models by 0.03 to 0.05 at 15 and 30 minutes. Trees can carve the feature space into regions that correspond to individual stocks (the pooled model's heavy use of midpoint volatility and spread levels in §7.2 is this mechanism), so a single raw-scale model is not forced to share one slope across stocks the way a linear model is. Asset normalization still adds a consistent 0.003 to 0.007 and is the best pipeline at every horizon, but the large linear penalty for pooling is a property of linear models, not of pooling itself.
@@ -672,6 +676,10 @@ Can a model forecast the volatility of a stock it has never seen? For each of th
 | Stocks with rank correlation above the baseline | 17 | | 17 | | 15 | |
 
 "Seen" is the pooled model of §7.3 trained on all 17 stocks, scored on the same rows. Per-stock values are in `outputs/tables/xgb_loao_by_asset.csv`.
+
+![Figure 8.1](../outputs/figures/fig_loao_by_asset.png)
+
+**Figure 8.1 — Leave-one-asset-out at H = 30 by held-out stock.** Left: $R^2_{OOS}$ in June of the model that never saw the stock (diamonds) against the pooled model trained on all stocks (circles). Right: mean forecast error of the unseen-stock model, with each stock's mean June log RV. Stocks are ordered by that level, quietest at the top. Source: `src/xgb_figures.py`.
 
 For the typical stock, very little is lost: the median $R^2_{OOS}$ of the unseen-stock model is within 0.01 of the seen-stock model at 5 minutes and within 0.03 to 0.06 at 15 and 30 minutes, and NVDA, GS, UAL, NIO, COIN, TSLA and NFLX are forecast about as well unseen as seen at every horizon. The volatility dynamics that the model learns, how recent realized volatility, ranges, trade intensity and time of day map into the next half hour, transfer across stocks.
 

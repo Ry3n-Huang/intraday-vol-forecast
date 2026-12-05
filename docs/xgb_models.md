@@ -10,6 +10,7 @@ python src/xgb_models.py                    # folds 1-4, 3 pipelines, regression
 python src/xgb_models.py --no-quote         # same, trade-only features (quote ablation)
 python src/xgb_models.py --loao             # leave-one-asset-out, fold 4, all 17 stocks
 python src/xgb_models.py --final            # July test fold, run once at the end
+python src/xgb_figures.py                  # report figures 7.3 and 8.1
 python -m unittest tests.test_xgb_models
 ```
 
