@@ -23,16 +23,24 @@ IEOR 4525 — Machine Learning · Fall 2026 · Team project
 ---
 
 ## Abstract
-
-`TODO(D)` — 150 words: question, data, models, headline result.
+Short-horizon volatility is persistent, which makes it far more forecastable than the direction of returns. We ask how well recent trading activity, bid-ask behaviour, cross-asset conditions and time-of-day effects predict realized volatility over the next 5, 15 and 30 minutes. Using one-minute trade, bid and ask bars for 17 U.S. stocks in 2021 (870,600 asset-minutes), we compare a historical-volatility baseline with Ridge, Lasso and XGBoost under three training pipelines: separate per-asset models, a single pooled model, and a pooled model with asset identifiers and asset-normalized features. Models are tuned in expanding-window folds with a horizon gap, and July is held out for testing. In cross-validation, regularized linear models reduce squared log error relative to the baseline by about 42%, 28% and 21% at the three horizons. Naive pooling loses much of this gain, while asset-normalized pooling matches per-asset models. Quote features add most at longer horizons. TODO(E/test): XGBoost and July test headline.
 
 ---
 
 ## 1. Introduction
 
-`TODO(D)` — Why volatility rather than returns (persistence vs. noise); uses in risk
-management, execution, position sizing; the central question; the four findings
-we test (PDF §8).
+Predicting the next one-minute return of a stock is close to predicting noise: returns at this frequency are nearly uncorrelated beyond the first lag (Figure 2.3). The size of price moves behaves very differently. Absolute returns remain positively autocorrelated for hours, so a turbulent minute is usually followed by more turbulence. Forecasting volatility rather than returns therefore exploits a persistent, economically meaningful signal. Short-horizon volatility forecasts feed directly into risk limits, the scheduling and sizing of large orders, and position sizing.
+
+This project asks: how accurately can recent trading activity, bid-ask behaviour, cross-asset information and time-of-day effects predict an asset's realized volatility over the next $H \in \{5, 15, 30\}$ minutes? We build predictors from one-minute trade, bid and ask bars for 17 U.S.-listed stocks, forecast log realized volatility, and compare three model families of increasing flexibility: a historical-volatility baseline, regularized linear regression (Ridge and Lasso), and gradient-boosted trees (XGBoost).
+
+The study is organized around four questions:
+
+Do nonlinear boosted-tree models materially outperform the historical-volatility baseline and regularized linear models?
+Do bid-ask and quote-activity variables add predictive value beyond trade data?
+Does a pooled multi-asset model outperform independently fitted per-asset models?
+How does forecast accuracy vary across assets, horizons and times of day?
+
+Because adjacent minutes are nearly identical, careless validation can make almost any model look good. We therefore use expanding-window folds with a gap of at least $H$ minutes, fit every preprocessing and tuning step on training rows only, and keep July untouched until all modelling choices are fixed (§4). The rest of the report describes the data (§2), target and features (§3), validation design (§4), models (§5) and evaluation metrics (§6), then presents results (§7), additional experiments (§8) and conclusions (§9).
 
 ---
 
@@ -347,12 +355,33 @@ until all choices are fixed. Leave-one-asset-out design.
 ## 5. Models and Training Pipelines
 
 ### 5.1 Historical-volatility baseline — `TODO(D)`
+5.1 Historical-volatility baseline
+
+The baseline assumes that volatility over the next $H$ minutes equals volatility over the preceding $H$ minutes:
+
+$$\hat y^{\text{base}}_{t,H} = \log\left(RV^{\text{past}}_{t,H} + \epsilon_H\right),$$ where $RV^{\text{past}}_{t,H}$ is the trailing $H$-minute realized volatility (§3.2) and $\epsilon_H$ is the same offset used for the target (§3.1). The baseline has no parameters and is evaluated on exactly the same rows as the fitted models. Every out-of-sample $R^2$ in this report is measured against it. A trailing window of the same length as the horizon is the natural persistence forecast, but not the strongest one: §8.2 shows that a 30-minute lookback, rescaled to the horizon, has lower error at every horizon. Our $R^2_{OOS}$ values should therefore be read as gains over the simplest persistence rule. The fitted models receive all trailing windows as features, so they can learn this effect themselves.
 ### 5.2 Ridge and Lasso — `TODO(D)`
+Ridge ($\ell_2$) and Lasso ($\ell_1$) regressions of $y_{t,H}$ on all 112 predictors (52 trade, 37 quote, and 23 calendar and cross-asset) serve as interpretable benchmarks (src/linear_models.py). The predictor set is large and highly collinear: realized volatility, high-low range and distance from highs and lows are each measured over overlapping 1- to 30-minute windows. Ridge shrinks correlated coefficients together and stays stable under this collinearity. Lasso sets some coefficients exactly to zero, which shows which predictor groups carry information.
+
+Preprocessing. All steps are fit on the training rows of each fold and then applied unchanged to the evaluation rows.
+
+Infinite values are set to missing.
+Non-negative, heavy-tailed activity levels (volume, dollar value and tick counts, with their rolling sums and means) are transformed with $\log(1+x)$. Signed or bounded features, such as volume acceleration, trade share, standardized volume and quote imbalances, are left unchanged.
+Each feature is winsorized at its 0.1% and 99.9% training quantiles. Without this step, a few evaluation rows with extreme values (such as RV ratios with a near-zero denominator) produced explosive Ridge forecasts.
+Missing values are imputed with the training median, and features are standardized to zero mean and unit variance.
+Predictions are clipped to the range of training targets.
+
+Hyperparameter tuning. The penalty $\alpha$ is chosen within each training fold by an inner time-ordered cross-validation (three expanding splits) with a gap of $H$ minutes between inner training and validation rows. Ridge searches 13 values of $\alpha$ on a log grid from $10^{-4}$ to $10^{2}$, and Lasso searches 9 values from $10^{-4}$ to $1$. Rows are never shuffled. For pooled Lasso fits, tuning and fitting use the most recent 200,000 training rows to keep coordinate descent tractable; Ridge uses all training rows.
 ### 5.3 XGBoost — `TODO(E)`
 ### 5.4 Training pipelines — `TODO(D, E)`
-Per-asset models; a single pooled model; a pooled model with asset identifiers
-and asset-normalized features.
+Each model is trained in three ways, to test whether patterns learned on one stock transfer to others.
 
+Per-asset. A separate model is fit for each of the 17 stocks, using only that stock's history. This allows fully asset-specific coefficients but uses the least data per model.
+Pooled. One model is fit on all stocks together, with the raw features. It has the most data but treats every stock alike, so it cannot account for differences in typical volatility, liquidity and spread levels.
+Pooled with asset normalization. One model is fit on all stocks, but each feature is first standardized within its stock using that stock's training-period mean and standard deviation, and a one-hot indicator for each stock is added. The indicators let the model shift its forecast level by stock, while normalization puts features on a comparable "relative to this stock's usual" scale. Figure 2.2 motivates this design: intraday patterns are nearly identical across stocks once each is measured relative to its own level.
+
+All three pipelines are scored on the same evaluation rows. For pooled linear models the inner cross-validation gap is $17H$ rows, because rows are ordered by time and then by stock. 
+TODO(E): note any differences in how XGBoost uses these pipelines.
 ---
 
 ## 6. Evaluation Methodology
@@ -397,7 +426,40 @@ All metrics are reported by asset, by horizon, by time of day (open
 Table: models × pipelines × H (MAE, RMSE, $R^2_{OOS}$, QLIKE, ρ) on the July test.
 
 ### 7.2 Value of quote features — `TODO(E)`
+TODO(E): XGBoost with and without quote features.
+
+Linear models. To isolate the contribution of quote data, we refit Ridge and Lasso without the 37 quote and liquidity predictors (x_q_*), keeping the trade, calendar and cross-asset features. Quote features improve $R^2_{OOS}$ in every pipeline and at every horizon, and the gain grows with the horizon.
+
+Table 7.2: Lasso $R^2_{OOS}$ with and without quote features (CV, folds 1-4).
+
+Horizon	Pipeline	Without quotes	With quotes	Gain
+5 min	Per-asset	0.407	0.416	+0.009
+5 min	Pooled + asset norm.	0.403	0.415	+0.013
+15 min	Per-asset	0.251	0.281	+0.030
+15 min	Pooled + asset norm.	0.243	0.282	+0.039
+30 min	Per-asset	0.164	0.206	+0.042
+30 min	Pooled + asset norm.	0.161	0.218	+0.057
+
+At 30 minutes, quote features account for about a fifth to a quarter of the models' total gain over the baseline. Spreads and quote activity describe slowly varying liquidity conditions, which matter more for volatility further ahead, whereas at 5 minutes recent trade activity already carries most of the information. Ridge results are within 0.01 of Lasso.
+
+Lasso coefficients of the pooled model point the same way. Among the 15 predictors with the largest average absolute standardized coefficient across the 12 pooled fits (3 horizons × 4 folds), three are quote variables: 30-minute midpoint realized volatility, the current relative spread and its 30-minute mean. All three are retained in every fit. The other leading predictors are recent trade intensity (5-minute tick counts), the opening-30-minutes indicator, short-window high-low ranges and the cross-asset 30-minute RV. Because many predictors are nearly collinear (for example, 5-minute tick sums and means differ only by a constant factor), coefficient magnitudes are shared among correlated features and indicate which information is selected rather than individual effect sizes. In the pooled model, spread levels may also partly proxy for asset identity.
 ### 7.3 Pooled versus per-asset models — `TODO(D, E)`
+Linear models. Table 7.3 reports out-of-sample $R^2$ relative to the historical-volatility baseline, pooled over the four validation months (March to June). Ridge and Lasso give almost identical results, so we show Lasso.
+
+Table 7.3: Linear models, $R^2_{OOS}$ vs. baseline (Lasso, CV, folds 1-4; Ridge within 0.01).
+
+Horizon	Per-asset	Pooled	Pooled + asset norm.	Baseline RMSE
+5 min	0.416	0.370	0.415	0.582
+15 min	0.281	0.137	0.282	0.303
+30 min	0.206	−0.013	0.218	0.240
+
+Three patterns stand out.
+
+Linear models beat the baseline at every horizon, reducing squared log error by about 42%, 28% and 21% at 5, 15 and 30 minutes. The gain shrinks with the horizon because the baseline itself improves: a 30-minute trailing window averages out much of the minute-level noise that makes a 5-minute window a poor forecast (baseline RMSE falls from 0.58 to 0.24).
+Naive pooling hurts, and more so at longer horizons. Without asset information the pooled model falls to $R^2_{OOS} = 0.14$ at 15 minutes and slightly below the baseline at 30 minutes. A single set of raw-scale coefficients cannot represent stocks whose typical volatility, volume and spreads differ widely (Table 2.1).
+Asset-normalized pooling matches or slightly beats per-asset models (0.415 vs. 0.416 at 5 minutes, 0.282 vs. 0.281 at 15, 0.218 vs. 0.206 at 30). Once level differences are removed, the stocks share enough structure that one model serves all 17, and the extra data helps most at the longest horizon.
+
+TODO(E): XGBoost comparison across the same pipelines. TODO(test): add July test numbers.
 ### 7.4 Accuracy by asset, horizon and time of day — `TODO(A)`
 ### 7.5 High-volatility classification — `TODO(A, E)`
 
@@ -446,16 +508,29 @@ measures a change in the error scale. [All three horizons](../outputs/tables/tra
 
 ## 9. Conclusions
 
-`TODO(D)` — answer the four questions in PDF §8; limitations (short sample, a
-single regime in 2021, illiquid names, July test of only about eight days for
-some assets); future work.
+TODO(D): finalize once XGBoost and July test results are in.
 
+1. Nonlinear models versus baselines. Regularized linear models already capture much of the predictable variation beyond simple persistence, with $R^2_{OOS}$ of about 0.42, 0.28 and 0.21 at 5, 15 and 30 minutes. TODO(E): whether XGBoost materially improves on this.
+
+2. Value of quote features. Bid-ask and quote-activity variables add predictive value beyond trade data, mainly at longer horizons. In linear models, removing them lowers $R^2_{OOS}$ by about 0.01 at 5 minutes but by 0.04 to 0.06 at 30 minutes, and Lasso consistently retains spread and midpoint-volatility variables. TODO(E): whether XGBoost shows the same pattern.
+
+3. Pooled versus per-asset models. Pooling helps only when asset differences are handled explicitly. A naively pooled linear model is the worst pipeline at every horizon and falls to the baseline at 30 minutes, whereas the asset-normalized pooled model matches per-asset models and is best at 30 minutes. Liquidity and volatility patterns therefore transfer across stocks once each stock is measured relative to its own typical level. TODO(E): whether the same ranking holds for XGBoost and in leave-one-asset-out.
+
+4. Variation across assets, horizons and times of day. Gains over the baseline are largest at 5 minutes and shrink with the horizon, because longer trailing windows are themselves better forecasts. TODO(A): accuracy by asset (illiquid TGP and USX), by time of day and by volatility regime.
+
+Limitations. The sample covers about seven months of 2021, essentially a single market regime, and volatility fell after the first quarter (§4). The July test month contains only 8 to 10 trading days for TSLA, AMZN, NET, USX and NVDA. Two thinly traded stocks (TGP and USX) have many zero-volatility 5-minute windows, so results at that horizon depend on the choice of $\epsilon_H$ (§3.1, §8.2). The baseline uses a same-length trailing window, which §8.2 shows is not the strongest persistence rule, so $R^2_{OOS}$ partly reflects the weakness of that rule. Pooled Lasso fits use the most recent 200,000 training rows for computational reasons.
+
+Future work. Natural extensions are a stronger econometric benchmark such as HAR-RV, longer samples covering several volatility regimes, horizon-specific lookback windows, and evaluating forecasts directly in an execution or risk-control task.
 ---
 
 ## References
 
 - Andersen, T. G., & Bollerslev, T. (1998). Answering the skeptics: Yes, standard volatility models do provide accurate forecasts. *International Economic Review*, 39(4), 885–905.
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *Journal of Econometrics*, 160(1), 246–256.
+- Corsi, F. (2009). A simple approximate long-memory model of realized volatility. Journal of Financial Econometrics, 7(2), 174–196.
+- Hoerl, A. E., & Kennard, R. W. (1970). Ridge regression: Biased estimation for nonorthogonal problems. Technometrics, 12(1), 55–67.
+- Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. Journal of the Royal Statistical Society: Series B, 58(1), 267–288.
+TODO — add XGBoost and feature references.
 - `TODO` — add model and feature references.
 
 ## Appendix
