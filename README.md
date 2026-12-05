@@ -16,6 +16,7 @@ one pooled model, and a pooled model with asset-normalized features.
 | [`docs/data_handoff.md`](docs/data_handoff.md) | use the cleaned data: schema, rules for targets and features, known data issues, prediction file format |
 | [`docs/trade_features.md`](docs/trade_features.md) | use B's targets and trade features, join C's table, or build fold-specific high-volatility labels |
 | [`docs/quote_features.md`](docs/quote_features.md) | use C's quote, calendar and cross-asset features, or the validation folds |
+| [`docs/xgb_models.md`](docs/xgb_models.md) | use E's XGBoost predictions, or rerun the ablation / leave-one-asset-out experiments |
 | [`docs/final_report.md`](docs/final_report.md) | write the report: section owners and `TODO`s |
 
 ## Setup
@@ -29,6 +30,9 @@ python src/trade_features.py       # B: targets + predictors -> data/features/tr
 python src/trade_diagnostics.py    # B: label coverage, training distribution and validation window study
 python src/quote_features.py       # C: quote, calendar, cross-asset predictors -> data/features/quote_features.parquet
 python src/splits.py               # C: fold coverage tables -> outputs/tables/
+python src/xgb_models.py --quick   # E: XGBoost sanity run (fold 1); drop --quick for folds 1-4
+python src/xgb_models.py --no-quote  # E: quote-feature ablation
+python src/xgb_models.py --loao    # E: leave-one-asset-out (fold 4)
 ```
 
 The `data/raw`, `data/clean` and `data/features` folders are git-ignored, so
@@ -60,7 +64,7 @@ notebooks/      exploration
 | B | Target + trade features | ✅ targets (5/15/30 min) · ✅ trade features · ✅ window sensitivity · ✅ report sections |
 | C | Quote, calendar, cross-asset features + splits | ✅ |
 | D | Baseline, Ridge, Lasso + report lead | ⏳ |
-| E | XGBoost + extra experiments | ⏳ |
+| E | XGBoost + extra experiments | ✅ script (3 pipelines, classifier, ablation, LOAO) · ⏳ full CV runs · ⏳ report sections |
 
 Please update your own row when your status changes.
 
