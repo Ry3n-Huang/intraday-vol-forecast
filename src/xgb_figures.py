@@ -5,7 +5,7 @@ asset-out prediction files, and writes two figures to ``outputs/figures``:
 
 * ``fig_xgb_r2_by_pipeline.png`` -- R^2 vs the historical baseline by horizon
   for the three pipelines, XGBoost next to Lasso (Lasso numbers from D's
-  Table 7.3; they are typed in below because the linear run writes no table).
+  Table 7.3a, matched rows; typed in below from results/summary_linear.csv).
 * ``fig_loao_by_asset.png`` -- leave-one-asset-out at H = 30 by held-out stock:
   R^2 of the unseen-stock model against the seen-stock pooled model, and the
   mean forecast bias that explains the failures.
@@ -33,9 +33,9 @@ HORIZONS = (5, 15, 30)
 
 # Lasso R^2 vs baseline, CV folds 1-4, from docs/final_report.md Table 7.3 (D).
 LASSO_R2 = {
-    "per_asset": {5: 0.416, 15: 0.281, 30: 0.206},
-    "pooled": {5: 0.370, 15: 0.137, 30: -0.013},
-    "pooled_norm": {5: 0.415, 15: 0.282, 30: 0.218},
+    "per_asset": {5: 0.428, 15: 0.320, 30: 0.296},
+    "pooled": {5: 0.385, 15: 0.198, 30: 0.118},
+    "pooled_norm": {5: 0.427, 15: 0.323, 30: 0.310},
 }
 
 
