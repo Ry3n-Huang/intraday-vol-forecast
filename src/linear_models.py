@@ -216,6 +216,9 @@ def summarize(preds):
     base = preds[preds["model"] == "baseline"][["asset", "ts", "H", "fold", "y_pred"]]
     base = base.rename(columns={"y_pred": "y_base"})
     m = preds.merge(base, on=["asset", "ts", "H", "fold"])
+    # Score only rows where the baseline exists (the first H minutes of each session have no
+    # trailing H-minute RV), so model and baseline errors cover the same rows as part E
+    m = m[m["y_base"].notna()]
     rows = []
     for (H, model, pipe), g in m.groupby(["H", "model", "pipeline"]):
         err = g["y_pred"] - g["y_true"]
