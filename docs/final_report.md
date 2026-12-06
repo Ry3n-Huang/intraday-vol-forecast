@@ -1186,7 +1186,7 @@ baseline are largest at 5 minutes, where a short trailing window is a noisy
 forecast, and smaller at 15 and 30 minutes, where it is already accurate.
 Accuracy also varies over time: every XGBoost pipeline is weakest in April,
 the quietest month relative to its training period, and all models score
-slightly higher in July than in cross-validation. Across stocks, the
+slightly higher in July than in cross-validation. Across stocks (§7.4), the
 illiquid TGP and USX have two to three times the error of the other stocks in
 absolute terms, but the models improve on the baseline as much for them as
 for any stock. The weakest relative gains are for quiet, liquid stocks: at 15
@@ -1197,7 +1197,7 @@ where the trailing window still contains the opening burst and overpredicts
 the next interval, and smallest near the close at 30 minutes. Across market
 conditions, they are largest when the whole market is volatile (XGBoost
 reaches 0.50 at 30 minutes in the most volatile third of origins, against 0.32
-to 0.33 in the others) (§7.4).
+to 0.33 in the others).
 
 **Limitations.** The sample covers about seven months of 2021, essentially a
 single market regime, and volatility fell after the first quarter (§4.4). The
