@@ -32,16 +32,17 @@ trade, bid and ask bars for 17 U.S. stocks in 2021 (870,600 asset-minutes), we
 compare a historical-volatility baseline with Ridge, Lasso and XGBoost under
 three training pipelines: separate per-asset models, a single pooled model,
 and a pooled model with asset identifiers and asset-normalized features.
-Models are tuned in expanding-window folds with a horizon gap, and July is
-held out for testing. In cross-validation, the best linear models reduce
-squared log error relative to the baseline by 43%, 32% and 31% at the three
-horizons, and XGBoost by 44%, 36% and 35%. XGBoost's advantage comes only from
-pooled training: on a single stock's history it matches Lasso. Naive pooling
-costs linear models much of their gain but costs trees little, and
-asset-normalized pooling is the best pipeline for both. Quote features help
-most at longer horizons. A pooled model applied to an unseen stock ranks its
-volatility well but misjudges the level of the quietest stocks.
-`TODO(test)`: July test headline.
+Models are tuned in expanding-window folds from March to June with a horizon
+gap and tested once on July. On the test month, the best linear model reduces
+squared log error relative to the baseline by 45%, 38% and 37% at the three
+horizons, and XGBoost by 46%, 41% and 39%, in line with cross-validation.
+XGBoost's edge over linear models is modest and needs enough data, from
+pooling across stocks or a longer per-stock history. Naive pooling costs
+linear models much of their gain but costs trees little, and
+asset-normalized pooling is the best or tied-best pipeline throughout. Quote
+features help most at longer horizons and for models that lack stock identity
+or data. A pooled model applied to an unseen stock ranks its volatility well
+but misjudges the level of the quietest stocks.
 
 ---
 
@@ -639,8 +640,52 @@ All metrics are reported by asset, by horizon, by time of day (open
 
 ## 7. Results
 
-### 7.1 Overall comparison — `TODO(A tables; D, E text)`
-Table: models × pipelines × H (MAE, RMSE, $R^2_{OOS}$, QLIKE, ρ) on the July test.
+### 7.1 Overall comparison
+
+Table 7.1 reports the July test. Every model was refitted once on
+January to June with the settings chosen in cross-validation and scored once
+on July, on the origins where the baseline exists (100,665, 95,365 and 87,415
+at 5, 15 and 30 minutes).
+
+**Table 7.1: July test, $R^2_{OOS}$ vs. the historical-volatility baseline.**
+
+| Horizon | Model | Per-asset | Pooled | Pooled + asset norm. |
+|:--|:--|--:|--:|--:|
+| 5 min | Ridge | 0.446 | 0.401 | 0.446 |
+| 5 min | Lasso | 0.439 | 0.409 | 0.447 |
+| 5 min | XGBoost | **0.459** | 0.453 | 0.458 |
+| 15 min | Ridge | 0.379 | 0.254 | 0.384 |
+| 15 min | Lasso | 0.361 | 0.280 | 0.379 |
+| 15 min | XGBoost | 0.405 | 0.404 | **0.406** |
+| 30 min | Ridge | 0.357 | 0.164 | 0.372 |
+| 30 min | Lasso | 0.341 | 0.209 | 0.369 |
+| 30 min | XGBoost | 0.389 | 0.389 | **0.395** |
+
+Baseline RMSE in log units: 0.569, 0.297 and 0.230. Sources:
+`outputs/tables/linear_summary_final.csv`, `outputs/tables/xgb_summary_final.csv`.
+
+The test month confirms the cross-validation results.
+
+- **Every model beats the baseline.** The best linear model reduces squared
+  log error by 45%, 38% and 37% at 5, 15 and 30 minutes, and XGBoost by 46%,
+  41% and 39%. Rank correlation of the asset-normalized XGBoost model with
+  realized volatility is 0.71, 0.84 and 0.87, against 0.56, 0.76 and 0.83 for
+  the baseline.
+- **Test scores are at or above cross-validation scores** for every model and
+  pipeline (by 0.01 to 0.07 for the best pipelines), so there is no sign of
+  overfitting to the validation months. Part of the difference may reflect
+  July's conditions and the longer training history (six months against two
+  to five in folds 1 to 4).
+- **XGBoost is best at every horizon,** ahead of the best linear model by
+  0.012, 0.022 and 0.023.
+- **The pipeline ranking is unchanged.** Asset-normalized pooling is best or
+  within 0.002 of best for all three model families. Naive pooling remains
+  costly for linear models (0.16 to 0.21 at 30 minutes against 0.37) and
+  nearly free for XGBoost (within 0.007 of the best pipeline).
+- **Ridge and Lasso differ more than in cross-validation** for per-asset
+  models, where Ridge is ahead by 0.007 to 0.017.
+
+`TODO(A)`: MAE, RMSE, QLIKE and rank correlation for every model in this table.
 
 ### 7.2 Value of quote features
 **XGBoost.** We refit all three pipelines without the 37 quote predictors (`--no-quote`). Table 7.2b gives $R^2_{OOS}$ over folds 1–4.
@@ -703,7 +748,38 @@ among correlated features and indicate which information is selected rather
 than individual effect sizes. In the pooled model, spread levels may also
 partly proxy for asset identity.
 
-### 7.3 Pooled versus per-asset models — `TODO(test)`
+**July test.** The test month keeps the direction (quote features never hurt
+by more than 0.001) but splits the effect more sharply by pipeline.
+
+**Table 7.2c: Gain in $R^2_{OOS}$ from quote features on the July test.**
+
+| Horizon | Model | Per-asset | Pooled | Pooled + asset norm. |
+|:--|:--|--:|--:|--:|
+| 5 min | Lasso | +0.027 | +0.008 | +0.001 |
+| 5 min | Ridge | +0.019 | +0.013 | +0.005 |
+| 5 min | XGBoost | +0.003 | +0.012 | +0.001 |
+| 15 min | Lasso | +0.088 | +0.038 | −0.001 |
+| 15 min | Ridge | +0.059 | +0.053 | +0.016 |
+| 15 min | XGBoost | +0.015 | +0.044 | +0.006 |
+| 30 min | Lasso | +0.129 | +0.051 | +0.000 |
+| 30 min | Ridge | +0.093 | +0.080 | +0.022 |
+| 30 min | XGBoost | +0.022 | +0.069 | +0.011 |
+
+Sources: `outputs/tables/linear_summary_final*.csv`, `outputs/tables/xgb_summary*_final.csv`.
+
+For the asset-normalized pooled models, quote data add at most 0.02, and
+nothing for Lasso. For naively pooled models of both families and for
+per-asset linear models, the gain at 30 minutes is 0.05 to 0.13. The value of
+quote data is therefore largest where the rest of the model is weakest:
+without stock identity, quotes help the model place each stock's volatility
+level, and in a per-asset linear fit on one stock's data, midpoint volatility
+is a less noisy volatility measure than trade-based RV, especially for stocks
+with stale trade prices. Once a model is fitted on all stocks with
+stock-relative features, the trade, calendar and cross-asset predictors
+already carry most of the same information. These test gains rest on one
+month, and on 8 to 10 trading days for five stocks.
+
+### 7.3 Pooled versus per-asset models
 **Linear models.** Table 7.3a reports out-of-sample $R^2$ relative to the
 historical-volatility baseline, pooled over the four validation months (March
 to June). Ridge and Lasso give almost identical results, so we show Lasso.
@@ -751,13 +827,20 @@ Spearman rank correlation of the asset-normalized model with realized volatility
 
 **Figure 7.3 — $R^2_{OOS}$ vs. the historical-volatility baseline by pipeline and horizon** (CV, folds 1–4). Lasso from Table 7.3a, XGBoost from Table 7.3b. Source: `src/xgb_figures.py`.
 
-Three points follow. First, XGBoost beats the best linear model at every horizon, by 0.016 at 5 minutes, 0.040 at 15 and 0.038 at 30; the 30-minute error reduction relative to the baseline rises from 31% to 35%. The advantage comes entirely from pooled training. Per-asset XGBoost and per-asset Lasso are within 0.01 of each other at every horizon (0.430 vs. 0.428, 0.326 vs. 0.320, 0.288 vs. 0.296), so on a single stock's history the flexibility of trees buys nothing over a regularized linear fit. With all stocks' data, trees can exploit nonlinear structure (saturation in the response to recent activity, interactions with time of day) that a linear model cannot represent, and this matters more at 15 and 30 minutes than at 5.
+Three points follow. First, XGBoost beats the best linear model at every horizon, by 0.016 at 5 minutes, 0.040 at 15 and 0.038 at 30; the 30-minute error reduction relative to the baseline rises from 31% to 35%. In cross-validation the advantage comes entirely from pooled training. Per-asset XGBoost and per-asset Lasso are within 0.01 of each other at every horizon (0.430 vs. 0.428, 0.326 vs. 0.320, 0.288 vs. 0.296), so with the two to five months of per-stock history in folds 1 to 4 the flexibility of trees buys nothing over a regularized linear fit. On the July test, where each per-asset model is trained on six months, per-asset XGBoost leads per-asset Lasso by 0.020, 0.044 and 0.048 (Table 7.1). Trees therefore need more data than linear models to pay off, whether that data comes from other stocks or from a longer history of the same stock. With all stocks' data, trees can exploit nonlinear structure (saturation in the response to recent activity, interactions with time of day) that a linear model cannot represent, and this matters more at 15 and 30 minutes than at 5.
 
 Second, the pipeline ranking differs from the linear case. Naive pooling does not hurt XGBoost; it is the second-best pipeline everywhere and beats per-asset models by 0.03 to 0.05 at 15 and 30 minutes. Trees can carve the feature space into regions that correspond to individual stocks (the pooled model's heavy use of midpoint volatility and spread levels in §7.2 is this mechanism), so a single raw-scale model is not forced to share one slope across stocks the way a linear model is. Asset normalization still adds a consistent 0.003 to 0.007 and is the best pipeline at every horizon, but the large linear penalty for pooling is a property of linear models, not of pooling itself.
 
 Third, per-asset models are the weakest tree pipeline, and the gap widens with the horizon (0.014 at 5 minutes, 0.06 at 30). With 10,000 to 40,000 training origins per stock in the early folds, each per-asset model stops after about 90 boosting rounds, against several hundred for the pooled models. The extra data matter more for a flexible model than for Ridge or Lasso.
 
-By fold, every XGBoost pipeline is weakest in fold 2 (April, the quietest month relative to its training period) and strongest in folds 3 and 4; the asset-normalized model's 15-minute $R^2_{OOS}$ is 0.38, 0.32, 0.37 and 0.38 in folds 1 to 4 (`outputs/tables/xgb_by_fold.csv`). TODO(test): add July test numbers.
+By fold, every XGBoost pipeline is weakest in fold 2 (April, the quietest month relative to its training period) and strongest in folds 3 and 4; the asset-normalized model's 15-minute $R^2_{OOS}$ is 0.38, 0.32, 0.37 and 0.38 in folds 1 to 4 (`outputs/tables/xgb_by_fold.csv`).
+
+**July test.** The pipeline comparison holds on the test month (Table 7.1).
+For linear models, naive pooling is still the weakest pipeline by a wide
+margin (Lasso 0.209 against 0.369 at 30 minutes), and asset-normalized pooling
+beats per-asset Lasso by 0.008 to 0.028. For XGBoost the three pipelines
+converge to within 0.007 of each other, and asset-normalized pooling is best
+at 15 and 30 minutes.
 ### 7.4 Accuracy by asset, horizon and time of day — `TODO(A)`
 ### 7.5 High-volatility classification — `TODO(A)`
 XGBoost classifier (E). Table 7.5 reports the top-decile classifier of §5.3 over folds 1–4. Because each stock's cutoff is its training 90th percentile and volatility fell through the spring, the positive share in the evaluation months is 6.2%, 4.8% and 3.8% at the three horizons rather than 10% (§4.4), and it ranges from 14% in March to about 1% in June at 15 minutes. PR-AUC is therefore reported next to the positive share, which is also the score of a random classifier.
@@ -850,58 +933,59 @@ measures a change in the error scale. [All three horizons](../outputs/tables/tra
 
 ## 9. Conclusions
 
-`TODO(D)`: update with July test results.
+**1. Nonlinear models versus baselines.** Every fitted model beats the
+historical-volatility baseline by a wide margin. On the July test, the best
+linear model reduces squared log error by 45%, 38% and 37% at 5, 15 and 30
+minutes, and XGBoost by 46%, 41% and 39%; cross-validation gives a similar
+picture. XGBoost is the best model at every horizon in both, but its margin
+over the best linear model is modest (0.01 to 0.04 in $R^2_{OOS}$) and depends
+on data. In cross-validation, with two to five months of history per stock,
+per-asset trees match per-asset Lasso and the whole advantage comes from
+pooling; on the test month, with six months per stock, per-asset trees lead
+per-asset Lasso by 0.02 to 0.05. XGBoost's edge therefore needs enough data,
+from pooling across stocks or from a longer per-stock history. The nonlinear
+structure it exploits (saturation and interactions with time of day) matters
+more at 15 and 30 minutes than at 5.
 
-**1. Nonlinear models versus baselines.** All fitted models beat the
-historical-volatility baseline by a wide margin. Regularized linear models
-reduce squared log error by 43%, 32% and 31% at 5, 15 and 30 minutes, and
-XGBoost by 44%, 36% and 35%. Boosted trees are therefore better, but not
-dramatically: the margin over the best linear model is 0.016, 0.040 and 0.038
-in $R^2_{OOS}$, and it exists only in the pooled pipelines. Fitted on one
-stock's history, XGBoost and Lasso perform the same. Nonlinear structure
-(saturation and interactions with time of day) is real, but a model needs the
-data of many stocks to learn it, and it matters more at 15 and 30 minutes than
-at 5.
+**2. Value of quote features.** Bid-ask and quote-activity variables never hurt
+and help most at longer horizons, but how much they add depends on the rest of
+the model. They add 0.05 to 0.13 in $R^2_{OOS}$ at 30 minutes for naively
+pooled models and per-asset linear models on the test month, and at most 0.02
+for asset-normalized pooled models. Lasso consistently retains spread and
+midpoint-volatility variables, and the trees lean on them most when stock
+identity is missing. Quote data are thus most valuable as a cleaner measure
+of each stock's volatility and liquidity level; beyond a well-specified pooled
+model, their incremental information about the next half hour is small.
 
-**2. Value of quote features.** Bid-ask and quote-activity variables add
-predictive value beyond trade data in every model and pipeline, mainly at
-longer horizons. For linear models, removing them lowers $R^2_{OOS}$ by about
-0.01 at 5 minutes and by 0.03 to 0.07 at 30 minutes, and Lasso consistently
-retains spread and midpoint-volatility variables. XGBoost shows the same
-direction with a smaller effect (0.01 to 0.02 at 30 minutes for per-asset and
-asset-normalized models). In both families the naively pooled model gains
-most, because midpoint volatility and spreads also identify each stock's
-liquidity regime. Part of the value of quote data is incremental information
-about the next half hour, and part is information about which stock and
-which regime a minute belongs to.
-
-**3. Pooled versus per-asset models.** Pooling helps when the model can
-account for differences between stocks. The asset-normalized pooled model is
-the best or tied-best pipeline for both model families at every horizon. For
-linear models, naive pooling is costly ($R^2_{OOS}$ of 0.12 against 0.31 at
-30 minutes), because one set of raw-scale coefficients must fit stocks with
-very different levels. Trees can isolate stock-specific regions of the
-feature space on their own, so naive pooling costs XGBoost only 0.003 to
-0.007 and still beats per-asset trees. Leave-one-asset-out confirms the
-mechanism: a pooled model applied to an unseen stock keeps most of its skill
-for the typical stock (median $R^2_{OOS}$ within 0.01 to 0.06 of the
-seen-stock model) and ranks intervals better than the baseline for almost
-every stock, but misjudges the volatility level of the quietest stocks by 0.2
-to 0.3 log units, which turns $R^2_{OOS}$ negative for four of 17 stocks at
-30 minutes. What transfers across stocks is relative structure; the level
-must come from the stock itself.
+**3. Pooled versus per-asset models.** Pooling helps when the model can account
+for differences between stocks. The asset-normalized pooled model is the best
+or tied-best pipeline for both model families at every horizon, in
+cross-validation and on the test month. For linear models, naive pooling is
+costly ($R^2_{OOS}$ of 0.21 against 0.37 at 30 minutes in July), because one
+set of raw-scale coefficients must fit stocks with very different levels.
+Trees can isolate stock-specific regions of the feature space on their own,
+so naive pooling costs XGBoost little (at most 0.007 in cross-validation and
+in July). Leave-one-asset-out confirms the mechanism: a pooled model
+applied to an unseen stock keeps most of its skill for the typical stock
+(median $R^2_{OOS}$ within 0.01 to 0.06 of the seen-stock model) and ranks
+intervals better than the baseline for almost every stock, but misjudges the
+volatility level of the quietest stocks by 0.2 to 0.3 log units, which turns
+$R^2_{OOS}$ negative for four of 17 stocks at 30 minutes. What transfers across
+stocks is relative structure; the level must come from the stock itself.
 
 **4. Variation across assets, horizons and times of day.** Gains over the
 baseline are largest at 5 minutes, where a short trailing window is a noisy
 forecast, and smaller at 15 and 30 minutes, where it is already accurate.
 Accuracy also varies over time: every XGBoost pipeline is weakest in April,
-the quietest month relative to its training period. `TODO(A)`: accuracy by
+the quietest month relative to its training period, and all models score
+slightly higher in July than in cross-validation. `TODO(A)`: accuracy by
 asset (illiquid TGP and USX), by time of day and by volatility regime.
 
 **Limitations.** The sample covers about seven months of 2021, essentially a
 single market regime, and volatility fell after the first quarter (§4.4). The
 July test month contains only 8 to 10 trading days for TSLA, AMZN, NET, USX
-and NVDA. Two thinly traded stocks (TGP and USX) have many zero-volatility
+and NVDA, so test-month differences of 0.01 to 0.02 between models should not
+be over-read. Two thinly traded stocks (TGP and USX) have many zero-volatility
 5-minute windows, so results at that horizon depend on the choice of
 $\epsilon_H$ (§3.1, §8.2). The baseline uses a same-length trailing window,
 which §8.2 shows is not the strongest persistence rule, so $R^2_{OOS}$ partly
