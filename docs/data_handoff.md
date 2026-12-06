@@ -121,5 +121,5 @@ Open for discussion — reply in the group chat if you want changes.
 | Parse / merge / RTH filter / grid — all 17 assets | ✅ done |
 | Data-quality diagnostics tables | ✅ done |
 | EDA: coverage table + 3 figures (`src/eda.py`, report §2.4–2.5) | ✅ done |
-| Evaluation code (metrics, breakdowns) | ⏳ next — on fake predictions |
-| Final tables & plots | ⏳ after July test run |
+| Evaluation code (metrics, breakdowns) | ✅ done (`src/evaluation.py`, `tests/test_evaluation.py`) |
+| Final tables & plots | ✅ done (`outputs/tables/eval_*.csv`, `outputs/figures/fig_eval_*.png`, report §6–7) |

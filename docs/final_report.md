@@ -604,9 +604,13 @@ calendar time and needs no row-count adjustment for pooled data.
 
 ## 6. Evaluation Methodology
 
-*Draft definitions — A. Let $\sigma^2_t = RV^2_{t,H}$ be realized variance and
-$h_t$ the forecast variance, recovered as
-$h_t=[\max(0,\exp(\hat y_t)-\epsilon_H)]^2$ from predicted log volatility.*
+Let $\sigma^2_t = RV^2_{t,H}$ be realized variance and $h_t$ the forecast
+variance, recovered as $h_t=[\max(0,\exp(\hat y_t)-\epsilon_H)]^2$ from
+predicted log volatility. Every model is scored on the same origins: those
+where the historical-volatility baseline exists, which excludes the first $H$
+minutes of each session (no trailing $H$-minute window there). All metrics are
+computed by `src/evaluation.py` from the prediction files of §5, and its check
+mode reproduces the $R^2_{OOS}$ and row counts of the model scripts exactly.
 
 ### 6.1 Regression metrics
 - **MAE** and **RMSE** of $\hat y_{t,H}$ versus $y_{t,H}$ (log volatility).
@@ -618,7 +622,17 @@ $h_t=[\max(0,\exp(\hat y_t)-\epsilon_H)]^2$ from predicted log volatility.*
   proxy (Patton, 2011): ranking models with a noisy but unbiased proxy gives the
   same ordering as ranking them with true variance. It penalizes
   under-prediction more than over-prediction, which matters for risk control.
-  `TODO(A)`: handle $\sigma^2 = 0$ minutes (illiquid assets), e.g. with a variance floor.
+  *Zero-volatility intervals.* Thinly traded stocks have intervals with no
+  price change, where $\sigma^2 = 0$ and QLIKE is undefined. We floor both
+  $\sigma^2$ and $h$ at $\epsilon_H^2$, the square of the offset in the log
+  target (§3.1, the 1st percentile of positive training RV), so an interval
+  below the smallest typical RV is scored as if it were at it. On the July
+  test 4 to 5% of scored origins fall below the floor, concentrated in TGP
+  (30% at 5 minutes) and, at 30 minutes, in NKE and UBS (26% and 13%), which
+  were unusually quiet in July. These rows contribute at most 9% of any
+  model's total QLIKE, and dropping them changes QLIKE by at most 0.05 and
+  leaves the ordering of models essentially unchanged, so the floor does not
+  drive the comparison.
 - **Rank correlation (Spearman's ρ)** between predicted and realized volatility.
   It measures whether the model orders intervals correctly regardless of scale,
   which is what matters for ranking or allocating across assets and times.
@@ -626,15 +640,21 @@ $h_t=[\max(0,\exp(\hat y_t)-\epsilon_H)]^2$ from predicted log volatility.*
 ### 6.2 High-volatility classification metrics
 - **PR-AUC:** area under the precision–recall curve. With a 10% positive rate it
   is more informative than ROC-AUC; a random classifier scores about 0.10.
-- **Recall in the top decile:** the share of truly high-volatility intervals that
-  are flagged, at a fixed operating threshold.
+- **Recall and precision at the top 10%:** we flag the 10% of origins with the
+  highest predicted probability and report the share of truly high-volatility
+  intervals that are flagged (recall) and the share of flags that are correct
+  (precision). The threshold is set over all origins of a model before any
+  breakdown, so subgroup values use the same operating point.
 - **Calibration:** whether predicted probabilities match observed frequencies.
   We assess it with a reliability diagram and the Brier score.
 
 ### 6.3 Breakdowns
-All metrics are reported by asset, by horizon, by time of day (open
-09:30–10:30, midday, close 15:00–16:00) and by market-volatility regime
-(terciles of the cross-asset average realized volatility).
+All metrics are reported by asset, by horizon, by time of day of the forecast
+origin (open 09:30–10:30, midday, close 15:00–16:00) and by market-volatility
+regime. The regime is the tercile of the cross-asset average trailing
+volatility at the origin: each stock's log trailing RV (the baseline forecast)
+is centred on its own median, so the regime does not depend on which stocks
+trade at that minute, and it uses only information available at the origin.
 
 ---
 
@@ -685,7 +705,65 @@ The test month confirms the cross-validation results.
 - **Ridge and Lasso differ more than in cross-validation** for per-asset
   models, where Ridge is ahead by 0.007 to 0.017.
 
-`TODO(A)`: MAE, RMSE, QLIKE and rank correlation for every model in this table.
+Table 7.1b adds the other regression metrics of §6.1 for every model in
+Table 7.1, on the same origins.
+
+**Table 7.1b: July test, MAE, RMSE and QLIKE (lower is better) and Spearman
+rank correlation with realized volatility (higher is better).** Bold marks the
+best fitted model at each horizon.
+
+| Horizon | Model | Pipeline | MAE | RMSE | QLIKE | Spearman ρ |
+|:--|:--|:--|--:|--:|--:|--:|
+| 5 min | Baseline | – | 0.405 | 0.569 | 2.045 | 0.564 |
+| 5 min | Ridge | Per-asset | 0.308 | 0.424 | 0.663 | 0.701 |
+| 5 min | Ridge | Pooled | 0.326 | 0.440 | 0.702 | 0.671 |
+| 5 min | Ridge | Pooled + asset norm. | 0.307 | 0.424 | 0.637 | 0.704 |
+| 5 min | Lasso | Per-asset | 0.309 | 0.426 | **0.625** | 0.698 |
+| 5 min | Lasso | Pooled | 0.322 | 0.438 | 0.728 | 0.676 |
+| 5 min | Lasso | Pooled + asset norm. | 0.311 | 0.423 | 0.773 | 0.702 |
+| 5 min | XGBoost | Per-asset | 0.305 | **0.419** | 0.708 | 0.707 |
+| 5 min | XGBoost | Pooled | **0.304** | 0.421 | 0.659 | **0.710** |
+| 5 min | XGBoost | Pooled + asset norm. | 0.306 | **0.419** | 0.778 | 0.705 |
+| 15 min | Baseline | – | 0.218 | 0.297 | 0.374 | 0.765 |
+| 15 min | Ridge | Per-asset | 0.173 | 0.234 | 0.225 | 0.827 |
+| 15 min | Ridge | Pooled | 0.194 | 0.257 | 0.268 | 0.794 |
+| 15 min | Ridge | Pooled + asset norm. | 0.172 | 0.234 | 0.219 | 0.829 |
+| 15 min | Lasso | Per-asset | 0.176 | 0.238 | 0.219 | 0.819 |
+| 15 min | Lasso | Pooled | 0.188 | 0.252 | 0.269 | 0.804 |
+| 15 min | Lasso | Pooled + asset norm. | 0.173 | 0.234 | 0.258 | 0.829 |
+| 15 min | XGBoost | Per-asset | 0.169 | **0.229** | 0.234 | 0.834 |
+| 15 min | XGBoost | Pooled | **0.168** | 0.230 | **0.213** | **0.836** |
+| 15 min | XGBoost | Pooled + asset norm. | 0.169 | **0.229** | 0.240 | **0.836** |
+| 30 min | Baseline | – | 0.172 | 0.230 | 0.223 | 0.834 |
+| 30 min | Ridge | Per-asset | 0.136 | 0.184 | 0.157 | 0.862 |
+| 30 min | Ridge | Pooled | 0.160 | 0.210 | 0.198 | 0.825 |
+| 30 min | Ridge | Pooled + asset norm. | 0.134 | 0.182 | 0.152 | 0.865 |
+| 30 min | Lasso | Per-asset | 0.138 | 0.186 | 0.154 | 0.856 |
+| 30 min | Lasso | Pooled | 0.153 | 0.204 | 0.199 | 0.842 |
+| 30 min | Lasso | Pooled + asset norm. | 0.133 | 0.182 | 0.179 | 0.868 |
+| 30 min | XGBoost | Per-asset | 0.132 | **0.179** | 0.162 | 0.869 |
+| 30 min | XGBoost | Pooled | **0.131** | **0.179** | **0.144** | 0.871 |
+| 30 min | XGBoost | Pooled + asset norm. | **0.131** | **0.179** | 0.161 | **0.873** |
+
+MAE and RMSE are in log units. Source: `outputs/tables/eval_test_overall.csv`
+(`src/evaluation.py`).
+
+MAE, RMSE and rank correlation agree with $R^2_{OOS}$: XGBoost is best or
+tied-best on all three at every horizon, and its three pipelines are within
+0.002 of each other in RMSE. QLIKE ranks the models differently. Every model
+cuts the baseline's QLIKE by 60 to 70% at 5 minutes and by up to 35% at 30
+minutes, but the asset-normalized Lasso and XGBoost models score worse than
+their RMSE suggests (0.77 and 0.78 at 5 minutes, against 0.62 to 0.66 for the
+best models). In July these two models predict 0.01 to 0.03 log units too low
+on average, and 75 to 82% of their QLIKE comes from under-predicted intervals.
+QLIKE penalizes under-prediction more than over-prediction (§6.1), so a small
+downward bias costs more than it does in squared log error. The median QLIKE
+of the fitted models lies within 0.04 at every horizon, so the differences
+come from a minority of badly under-predicted intervals. If under-predicting
+volatility is the costlier error, as in risk control, the strongest models
+by QLIKE are per-asset Lasso and asset-normalized Ridge at 5 minutes and the
+naively pooled XGBoost model, which has a small upward bias, at 15 and 30
+minutes.
 
 ### 7.2 Value of quote features
 **XGBoost.** We refit all three pipelines without the 37 quote predictors (`--no-quote`). Table 7.2b gives $R^2_{OOS}$ over folds 1–4.
@@ -841,29 +919,159 @@ margin (Lasso 0.209 against 0.369 at 30 minutes), and asset-normalized pooling
 beats per-asset Lasso by 0.008 to 0.028. For XGBoost the three pipelines
 converge to within 0.007 of each other, and asset-normalized pooling is best
 at 15 and 30 minutes.
-### 7.4 Accuracy by asset, horizon and time of day — `TODO(A)`
-### 7.5 High-volatility classification — `TODO(A)`
+### 7.4 Accuracy by asset, horizon and time of day
+
+This section breaks the July test down by stock, by time of day and by
+market-volatility regime (§6.3). It compares the baseline with the
+asset-normalized pooled Lasso and XGBoost models, the best pipeline of each
+family; variation by horizon is in Table 7.1. Breakdowns for every model and
+pipeline, and the same breakdowns over folds 1–4, are in
+`outputs/tables/eval_test_by_*.csv` and `eval_cv_by_*.csv`. The
+cross-validation patterns are the same unless noted.
+
+**By stock.**
+
+**Table 7.4a: July test, $R^2_{OOS}$ vs. the baseline by stock and horizon
+(asset-normalized pooled models).**
+
+| Stock | Baseline RMSE, 5 min | Lasso 5 | Lasso 15 | Lasso 30 | XGBoost 5 | XGBoost 15 | XGBoost 30 |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| ABR | 0.484 | 0.44 | 0.37 | 0.39 | 0.42 | 0.32 | 0.29 |
+| AMZN | 0.401 | 0.35 | 0.12 | 0.04 | 0.39 | 0.23 | 0.28 |
+| ASML | 0.457 | 0.45 | 0.41 | 0.43 | 0.44 | 0.38 | 0.41 |
+| BA | 0.392 | 0.41 | 0.38 | 0.28 | 0.44 | 0.43 | 0.34 |
+| COIN | 0.516 | 0.40 | 0.39 | 0.35 | 0.40 | 0.38 | 0.29 |
+| GS | 0.409 | 0.44 | 0.42 | 0.46 | 0.46 | 0.45 | 0.47 |
+| NET | 0.420 | 0.35 | 0.29 | 0.33 | 0.38 | 0.32 | 0.35 |
+| NFLX | 0.402 | 0.43 | 0.39 | 0.41 | 0.45 | 0.42 | 0.48 |
+| NIO | 0.459 | 0.43 | 0.33 | 0.36 | 0.48 | 0.44 | 0.51 |
+| NKE | 0.362 | 0.44 | 0.43 | 0.44 | 0.45 | 0.44 | 0.43 |
+| NVDA | 0.386 | 0.45 | 0.35 | 0.43 | 0.47 | 0.38 | 0.45 |
+| TGP | 1.211 | 0.48 | 0.41 | 0.41 | 0.49 | 0.43 | 0.42 |
+| TSLA | 0.434 | 0.45 | 0.39 | 0.48 | 0.45 | 0.39 | 0.44 |
+| UAL | 0.415 | 0.36 | 0.22 | 0.23 | 0.43 | 0.40 | 0.44 |
+| UBS | 0.413 | 0.42 | 0.26 | 0.27 | 0.44 | 0.33 | 0.33 |
+| USX | 1.096 | 0.46 | 0.45 | 0.41 | 0.47 | 0.47 | 0.39 |
+| ZNGA | 0.524 | 0.44 | 0.38 | 0.31 | 0.45 | 0.41 | 0.39 |
+
+Source: `outputs/tables/eval_test_by_asset.csv`.
+
+![Figure 7.4](../outputs/figures/fig_eval_test_r2_by_asset.png)
+
+**Figure 7.4: $R^2_{OOS}$ vs. the historical-volatility baseline by stock,
+July test** (asset-normalized pooled Lasso and XGBoost). Source:
+`src/evaluation.py`.
+
+- **The thinly traded stocks are the hardest to forecast in absolute terms,
+  not relative to the baseline.** TGP and USX have two to three times the
+  baseline log RMSE of the other stocks at 5 minutes (1.21 and 1.10, against
+  0.36 to 0.52), because intervals without a price change make their log RV
+  jumpy. Yet both models reduce squared log error for them as much as for any
+  stock ($R^2_{OOS}$ 0.39 to 0.49).
+- **XGBoost is more uniform across stocks.** At 30 minutes its per-stock
+  $R^2_{OOS}$ ranges from 0.28 (AMZN) to 0.51 (NIO), against 0.04 (AMZN) to
+  0.48 (TSLA) for Lasso, and the standard deviation across stocks is a
+  quarter to a third lower at 15 and 30 minutes. XGBoost is ahead on 13, 13
+  and 11 of the 17 stocks at 5, 15 and 30 minutes.
+- **Lasso's weak cases are quiet, liquid stocks.** At 15 and 30 minutes Lasso
+  reaches only 0.04 to 0.27 for AMZN, UAL and UBS, against 0.23 to 0.44 for
+  XGBoost. AMZN and UBS are also the stocks whose volatility level the
+  unseen-stock model misjudges in §8.1. One set of linear slopes on
+  standardized features fits these stocks less well than the rest, whereas
+  trees can treat them separately. In cross-validation the weakest stock for
+  both models is COIN, which has the shortest training history (it is scored
+  only in folds 3 and 4, §4.3): Lasso reaches −0.05 at 30 minutes and
+  XGBoost 0.24.
+
+**By time of day.** Because the first $H$ minutes of each session are not
+scored and the forecast window must end by 16:00, the open and close bins hold
+fewer origins at longer horizons (at 30 minutes they cover 10:00–10:30 and
+15:00–15:30).
+
+**Table 7.4b: July test, accuracy by time of day of the forecast origin.**
+
+| Horizon | Time of day | Origins | Baseline RMSE | Lasso $R^2_{OOS}$ | XGBoost $R^2_{OOS}$ | Lasso QLIKE | XGBoost QLIKE |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| 5 min | Open | 14,575 | 0.596 | 0.415 | 0.441 | 0.714 | 0.678 |
+| 5 min | Midday | 71,550 | 0.574 | 0.456 | 0.460 | 0.788 | 0.830 |
+| 5 min | Close | 14,540 | 0.513 | 0.436 | 0.470 | 0.760 | 0.622 |
+| 15 min | Open | 11,925 | 0.323 | 0.410 | 0.459 | 0.223 | 0.211 |
+| 15 min | Midday | 71,550 | 0.297 | 0.379 | 0.395 | 0.250 | 0.237 |
+| 15 min | Close | 11,890 | 0.271 | 0.335 | 0.405 | 0.345 | 0.288 |
+| 30 min | Open | 7,950 | 0.290 | 0.561 | 0.594 | 0.152 | 0.141 |
+| 30 min | Midday | 71,550 | 0.222 | 0.346 | 0.366 | 0.163 | 0.149 |
+| 30 min | Close | 7,915 | 0.225 | 0.244 | 0.320 | 0.351 | 0.286 |
+
+Source: `outputs/tables/eval_test_by_tod.csv`.
+
+- **The gains are largest after the open at 15 and 30 minutes** (XGBoost
+  0.46 and 0.59, against 0.40 and 0.37 at midday). At those origins the
+  trailing window still contains the opening burst, whose volatility decays
+  quickly, so the baseline overpredicts the next interval by 0.12 and 0.19
+  log units on average, and its RMSE is highest there. The models learn this
+  decay from the time-of-day features; their bias at the open is small and
+  slightly negative (−0.05 to −0.06).
+- **The close is the hardest period at 30 minutes** (Lasso 0.24, XGBoost
+  0.32). Here the baseline underpredicts slightly (by 0.04 to 0.05 at 15 and
+  30 minutes), and at 30 minutes Lasso's QLIKE is twice its midday value.
+  XGBoost's lead over Lasso is largest at the close in July (0.07 to 0.08 at
+  15 and 30 minutes) and
+  is 0.05 there in cross-validation, consistent with a nonlinear end-of-day
+  pattern that trees capture more easily.
+
+**By market regime.**
+
+**Table 7.4c: July test, accuracy by market-volatility regime** (terciles of
+the cross-asset average trailing volatility, §6.3).
+
+| Horizon | Market regime | Origins | Baseline RMSE | Lasso $R^2_{OOS}$ | XGBoost $R^2_{OOS}$ | Lasso QLIKE | XGBoost QLIKE |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| 5 min | Low | 33,332 | 0.566 | 0.464 | 0.470 | 0.766 | 0.812 |
+| 5 min | Middle | 33,791 | 0.564 | 0.448 | 0.456 | 0.863 | 0.866 |
+| 5 min | High | 33,542 | 0.577 | 0.429 | 0.448 | 0.690 | 0.655 |
+| 15 min | Low | 32,327 | 0.290 | 0.395 | 0.410 | 0.227 | 0.219 |
+| 15 min | Middle | 30,980 | 0.292 | 0.336 | 0.358 | 0.329 | 0.301 |
+| 15 min | High | 32,058 | 0.310 | 0.402 | 0.442 | 0.221 | 0.201 |
+| 30 min | Low | 29,680 | 0.208 | 0.296 | 0.318 | 0.147 | 0.138 |
+| 30 min | Middle | 28,937 | 0.226 | 0.298 | 0.330 | 0.246 | 0.211 |
+| 30 min | High | 28,798 | 0.254 | 0.475 | 0.499 | 0.144 | 0.134 |
+
+Source: `outputs/tables/eval_test_by_regime.csv`.
+
+At 5 minutes the regime hardly matters ($R^2_{OOS}$ 0.43 to 0.47). At 30
+minutes the models add most when the whole market is volatile: XGBoost
+reaches 0.50 in the high-volatility third, against 0.32 to 0.33 in the other
+two (0.48 against 0.23 to 0.29 in cross-validation). In calm periods the
+trailing window is already a good forecast of the next half hour, so there is
+less for trade and quote activity to add.
+### 7.5 High-volatility classification
 XGBoost classifier (E). Table 7.5 reports the top-decile classifier of §5.3 over folds 1–4. Because each stock's cutoff is its training 90th percentile and volatility fell through the spring, the positive share in the evaluation months is 6.2%, 4.8% and 3.8% at the three horizons rather than 10% (§4.4), and it ranges from 14% in March to about 1% in June at 15 minutes. PR-AUC is therefore reported next to the positive share, which is also the score of a random classifier.
 
 **Table 7.5 — XGBoost top-decile classifier (CV, folds 1–4, all four months pooled).**
 
 | Horizon | Pipeline | PR-AUC | Positive share | Recall at top 10% flagged | Precision at top 10% | Brier (model / constant) |
 |:--|:--|--:|--:|--:|--:|--:|
-| 5 min | Per-asset | 0.511 | 0.062 | | | |
-| 5 min | Pooled | 0.509 | 0.062 | | | |
-| 5 min | Pooled + asset norm. | 0.536 | 0.062 | 0.67 | 0.46 | 0.042 / 0.064 |
-| 15 min | Per-asset | 0.594 | 0.048 | | | |
-| 15 min | Pooled | 0.593 | 0.048 | | | |
-| 15 min | Pooled + asset norm. | 0.634 | 0.048 | 0.77 | 0.50 | 0.034 / 0.061 |
-| 30 min | Per-asset | 0.605 | 0.038 | | | |
-| 30 min | Pooled | 0.632 | 0.038 | | | |
-| 30 min | Pooled + asset norm. | 0.663 | 0.038 | 0.80 | 0.51 | 0.032 / 0.060 |
+| 5 min | Per-asset | 0.511 | 0.062 | 0.65 | 0.41 | 0.041 / 0.058 |
+| 5 min | Pooled | 0.509 | 0.062 | 0.64 | 0.40 | 0.041 / 0.058 |
+| 5 min | Pooled + asset norm. | 0.536 | 0.062 | 0.66 | 0.41 | 0.040 / 0.058 |
+| 15 min | Per-asset | 0.594 | 0.048 | 0.77 | 0.37 | 0.028 / 0.046 |
+| 15 min | Pooled | 0.593 | 0.048 | 0.77 | 0.37 | 0.029 / 0.046 |
+| 15 min | Pooled + asset norm. | 0.634 | 0.048 | 0.79 | 0.38 | 0.027 / 0.046 |
+| 30 min | Per-asset | 0.605 | 0.038 | 0.81 | 0.31 | 0.022 / 0.037 |
+| 30 min | Pooled | 0.632 | 0.038 | 0.82 | 0.31 | 0.022 / 0.037 |
+| 30 min | Pooled + asset norm. | 0.663 | 0.038 | 0.83 | 0.32 | 0.021 / 0.037 |
 
-Source: `outputs/tables/xgb_summary.csv`; recall, precision and Brier computed from `outputs/predictions/xgb_pooled_norm_H*.parquet`.
+Sources: `outputs/tables/xgb_summary.csv` (PR-AUC, positive share) and `outputs/tables/eval_cv_hv_overall.csv` (recall, precision, Brier; `src/evaluation.py`). All columns use the same origins as the regression results (the first $H$ minutes of each session are not scored, §6). Because only 3.8 to 6.2% of origins are positive, precision when flagging 10% of origins is at most 0.38 to 0.62.
 
-The classifier separates high-volatility intervals well above chance: PR-AUC is nine to seventeen times the positive share, and flagging the 10% of origins with the highest probability recovers two thirds to four fifths of the true top-decile intervals with about one true positive in two flags. The asset-normalized pipeline is best at every horizon, by a larger margin than in the regression task (0.03 to 0.04 PR-AUC over the pooled model at 15 and 30 minutes). Scores improve with the horizon, in line with the regression results. Probabilities are well calibrated without any adjustment: in the top probability decile the mean predicted probability and the observed positive rate agree within 0.02 (0.48 vs. 0.46 at 5 minutes, 0.51 vs. 0.50 at 15, 0.49 vs. 0.51 at 30), and the Brier score is about 45% below that of a constant forecast at the observed positive rate. The probabilities are slightly too high in the low-probability deciles at 15 and 30 minutes, which reflects the fall in volatility between the training and evaluation months.
+The classifier separates high-volatility intervals well above chance: PR-AUC is nine to seventeen times the positive share, and flagging the 10% of origins with the highest probability recovers two thirds to over four fifths of the true top-decile intervals, with roughly one true positive in every three flags (precision 0.32 to 0.41). The asset-normalized pipeline is best at every horizon, by a larger margin than in the regression task (0.03 to 0.04 PR-AUC over the pooled model at 15 and 30 minutes). Scores improve with the horizon, in line with the regression results. Probabilities are well calibrated without any adjustment: in the top probability decile the mean predicted probability and the observed positive rate agree within 0.04 (0.42 vs. 0.41 at 5 minutes, 0.37 vs. 0.38 at 15, 0.28 vs. 0.32 at 30), and the Brier score is 31 to 43% below that of a constant forecast at the observed positive rate. The probabilities are slightly too high in the low-probability deciles at 15 and 30 minutes, which reflects the fall in volatility between the training and evaluation months (Figure 7.5).
 
-By fold the picture is less uniform. PR-AUC of the asset-normalized model is 0.64 to 0.76 in March, when 12 to 14% of origins are positive, and 0.17 to 0.34 in April and June, when 1 to 3% are. Part of this is the base rate; part is that a cutoff fixed in the more volatile first quarter becomes an extreme-tail label once the market calms, and extreme tails are harder to predict. A rolling or evaluation-month cutoff would give more comparable scores across months. TODO(A): breakdown by asset and time of day, and the reliability diagram.
+![Figure 7.5](../outputs/figures/fig_eval_cv_reliability.png)
+
+**Figure 7.5: Reliability diagram of the XGBoost top-decile classifier** (CV, folds 1–4). Each point is a decile of predicted probability; points on the dashed line are perfectly calibrated. Source: `src/evaluation.py`, `outputs/tables/eval_cv_hv_reliability.csv`.
+
+By fold the picture is less uniform. PR-AUC of the asset-normalized model is 0.64 to 0.76 in March, when 12 to 14% of origins are positive, and 0.17 to 0.34 in April and June, when 1 to 3% are. Part of this is the base rate; part is that a cutoff fixed in the more volatile first quarter becomes an extreme-tail label once the market calms, and extreme tails are harder to predict. A rolling or evaluation-month cutoff would give more comparable scores across months.
+
+**By stock and time of day.** Scores differ more across stocks than across pipelines. PR-AUC of the asset-normalized model is highest for NIO, TSLA and BA (0.65 to 0.86, with 5 to 8% positives) and lowest for TGP, USX, COIN and ZNGA (0.18 to 0.48, with 1 to 5% positives): the two illiquid stocks, whose zero-volatility intervals make the label noisy, COIN with its short history, and ZNGA. By time of day, high-volatility intervals cluster after the open, where 12 to 23% of origins are positive against 1.4 to 3.5% at midday and the close, and the classifier catches 83 to 93% of them in its top 10%. PR-AUC is lowest at the close (0.25 to 0.55), but relative to the base rate the close is not the harder period: there PR-AUC is 11 to 39 times the positive share, against 3 to 6 times at the open. The classifier's strength at the open therefore reflects that high-volatility intervals are common there, as much as skill. Per-stock and per-period values are in `outputs/tables/eval_cv_hv_by_asset.csv` and `eval_cv_hv_by_tod.csv`.
 
 ---
 
@@ -978,8 +1186,18 @@ baseline are largest at 5 minutes, where a short trailing window is a noisy
 forecast, and smaller at 15 and 30 minutes, where it is already accurate.
 Accuracy also varies over time: every XGBoost pipeline is weakest in April,
 the quietest month relative to its training period, and all models score
-slightly higher in July than in cross-validation. `TODO(A)`: accuracy by
-asset (illiquid TGP and USX), by time of day and by volatility regime.
+slightly higher in July than in cross-validation. Across stocks, the
+illiquid TGP and USX have two to three times the error of the other stocks in
+absolute terms, but the models improve on the baseline as much for them as
+for any stock. The weakest relative gains are for quiet, liquid stocks: at 15
+and 30 minutes Lasso falls to $R^2_{OOS}$ of 0.04 to 0.27 for AMZN, UAL and
+UBS, while XGBoost stays at 0.23 to 0.44, so trees are also the more uniform
+model across stocks. Within the day, the gains are largest after the open,
+where the trailing window still contains the opening burst and overpredicts
+the next interval, and smallest near the close at 30 minutes. Across market
+conditions, they are largest when the whole market is volatile (XGBoost
+reaches 0.50 at 30 minutes in the most volatile third of origins, against 0.32
+to 0.33 in the others) (§7.4).
 
 **Limitations.** The sample covers about seven months of 2021, essentially a
 single market regime, and volatility fell after the first quarter (§4.4). The
