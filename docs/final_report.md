@@ -1030,7 +1030,7 @@ trailing window is already a good forecast of the next half hour, so there is
 less for trade and quote activity to add.
 
 ### 7.5 High-volatility classification
-Table 7.5 reports the top-decile classifier of §5.3 over folds 1–4. Because each stock's cutoff is its training 90th percentile and volatility fell through the spring, the positive share in the evaluation months is 6.2%, 4.8% and 3.8% at the three horizons rather than 10% (§4.4), and it ranges from 14% in March to about 1% in June at 15 minutes. PR-AUC is therefore reported next to the positive share, which is also the score of a random classifier.
+Table 7.5 reports the top-decile classifier of §5.3 over folds 1–4. Because each stock's cutoff is its training 90th percentile and volatility fell through the spring, the positive share in the evaluation months is 6.2%, 4.8% and 3.8% at the three horizons rather than 10% (§4.4), and it ranges from 13% in March to about 1% in June at 15 minutes. PR-AUC is therefore reported next to the positive share, which is also the score of a random classifier.
 
 **Table 7.5: XGBoost top-decile classifier (CV, folds 1–4, all four months pooled).**
 
@@ -1194,8 +1194,7 @@ to 0.33 in the others).
 high-volatility intervals well above chance (PR-AUC about nine to seventeen
 times the positive share), catches two thirds to four fifths of them in its
 top 10% of flags, and is well calibrated without adjustment (§7.5). Its scores
-track the base rate, which fell from 14% in March to about 1% in June at 15
-minutes because each cutoff is fixed in the more volatile first quarter; a
+track the base rate, which fell from 13% in March to about 1% in June at 15 minutes because each cutoff is fixed in the more volatile first quarter; a
 rolling cutoff would make scores comparable across months.
 
 **Limitations.** The sample covers about seven months of 2021, essentially a
