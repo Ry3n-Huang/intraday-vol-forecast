@@ -1243,8 +1243,8 @@ and evaluating forecasts directly in an execution or risk-control task.
 
 | Member | Code | Report sections |
 |:--|:--|:--|
-| A | Data cleaning, evaluation metrics, tables and plots | 2, 6, 7.1 (Table 7.1b), 7.4, 7.5 |
-| B | Volatility target, price, volatility and trading-activity features | 3.1 to 3.3, 8.2 |
-| C | Quote, calendar and cross-asset features; validation splits | 3.4 to 3.6, 4 |
+| A (Angie) | Data cleaning, evaluation metrics, tables and plots | 2, 6, 7.1 (Table 7.1b), 7.4, 7.5 |
+| B (Tian) | Volatility target, price, volatility and trading-activity features | 3.1 to 3.3, 8.2 |
+| C (Weihang) | Quote, calendar and cross-asset features; validation splits | 3.4 to 3.6, 4 |
 | D (Sumin) | Baseline, Ridge and Lasso across the three pipelines; report lead | Abstract, 1, 5.1, 5.2, 5.4, 7.1 to 7.3 (linear), 9 |
-| E | XGBoost across the three pipelines, quote ablation, leave-one-asset-out | 5.3, 5.4 (XGBoost), 7.2, 7.3 (XGBoost), 7.5, 8.1 |
+| E (Manyun) | XGBoost across the three pipelines, quote ablation, leave-one-asset-out | 5.3, 5.4 (XGBoost), 7.2, 7.3 (XGBoost), 7.5, 8.1 |
