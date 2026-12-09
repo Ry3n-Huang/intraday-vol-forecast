@@ -72,13 +72,13 @@ tests/          leakage and model tests
 
 ## Team
 
-| Role | Scope |
-|---|---|
-| A | Data cleaning and evaluation |
-| B | Volatility target and trade features |
-| C | Quote, calendar and cross-asset features; validation splits |
-| D | Baseline, Ridge and Lasso; report lead |
-| E | XGBoost, quote-feature ablation and leave-one-asset-out |
+| Member | Scope |
+|:--|:--|
+| Angie Cheong (A) | Data cleaning and evaluation |
+| Tian Lu (B) | Volatility target and trade features |
+| Weihang Huang (C) | Quote, calendar and cross-asset features; validation splits |
+| Sumin Hong (D) | Baseline, Ridge and Lasso; report lead |
+| Manyun Chen (E) | XGBoost, quote-feature ablation and leave-one-asset-out |
 
 ## Validation rules
 
