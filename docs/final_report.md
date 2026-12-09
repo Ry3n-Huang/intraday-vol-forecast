@@ -205,7 +205,7 @@ fold's training set from its first available day and is scored in a fold only
 once it has at least 10 training days there; this removes COIN from the April
 fold and nothing else. The two missing June days need no adjustment. Rows
 after 31 July belong to no fold. Because July coverage ranges from 8 to 21
-days, test results are reported by stock as well as pooled (§4.3).
+days, test results are reported by stock as well as pooled (§7.4).
 
 ### 2.5 Exploratory analysis
 
@@ -456,7 +456,7 @@ every fold's training period.
 
 Volatility fell after the first quarter of 2021. With each stock's cutoff
 set at its training 90th percentile, the share of high-volatility evaluation
-origins at H = 15 is 15.8%, 2.4%, 5.0% and 2.3% in folds 1 to 4. Folds
+origins among those scored at H = 15 is 13.3%, 1.3%, 3.0% and 1.2% in folds 1 to 4 (§7.5). Folds
 therefore cover different regimes, and classification scores are not directly
 comparable across them.
 
